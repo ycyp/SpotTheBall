@@ -1,0 +1,28 @@
+{
+  "name": "collection-mania",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b",
+    "typecheck": "tsc -b --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:core": "pnpm --filter @collection-mania/core test",
+    "test:database": "pnpm --filter @collection-mania/database test",
+    "test:media": "pnpm --filter @collection-mania/media test",
+    "test:usecases": "pnpm --filter @collection-mania/usecases test",
+    "test:backup": "pnpm --filter @collection-mania/backup test",
+    "test:i18n": "pnpm --filter @collection-mania/i18n test",
+    "test:catalog": "pnpm --filter @collection-mania/catalog test",
+    "build:web": "pnpm --filter @collection-mania/web build",
+    "dev:web": "pnpm --filter @collection-mania/web dev",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "jszip": "^3.10.1",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/core" },
+    { "path": "./packages/database" },
+    { "path": "./packages/media" },
+    { "path": "./packages/usecases" },
+    { "path": "./packages/backup" },
+    { "path": "./packages/i18n" },
+    { "path": "./packages/catalog" }
+  ]
+}
