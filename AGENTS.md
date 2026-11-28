@@ -76,6 +76,31 @@ Phase 2 驗收至少：
 5. 時間軸列出 GPS／手動 Visit；刪 Visit 後地圖／完成率更新且 collected 仍在
 6. Phase 1 六項驗收不得回歸
 
+## Phase 3 範圍（規格 v1.2 §11.2、§13）
+
+Phase 2 已通過並在 `main`（`6ede213`）。現在做備份進階，**不要破壞 Phase 1／2 規則**。
+
+本輪先做合併匯入的 Domain 規則，再依序 backup → UI。一天一層。
+
+- 合併匯入：以 UUID 比對；同 ID 內容相同則略過
+- 僅一邊改過：取 `updatedAt` 較新者
+- 兩邊都改過且內容不同：保留衝突兩份，**禁止靜默覆蓋**
+- `importCollectboxReplace` 整份還原必須繼續可用（覆蓋前警告）
+- 合併後 reconcile：掃 Visit 重算 `isVisited`，禁止寫回 `status="visited"`
+- Schema：維持 `schemaVersion=1`；可加 migration runner（v1 no-op），未新增表前不要 bump
+- 本層不要做：縮圖管線、備份提醒 UI、Capacitor／iOS／Android、衝突持久化新表
+
+Phase 3 仍禁止：`status="visited"`、Visit 蓋掉 collected／excluded、半徑只放 Place、分享後端、成就、SQLite WASM、多裝置同步、改產品定義。
+
+Phase 3 第一層（Domain）驗收至少：
+
+1. 備份有、本機無的 UUID → insert
+2. 同 UUID 且 canonical 相等 → keep-local（no-op）
+3. 僅一邊 `updatedAt > createdAt` → 取較新，不標衝突
+4. 兩邊都 `updatedAt > createdAt` 且內容不同 → conflict，函式不挑選贏家
+5. 合併結果不得把 `entry.status` 變成 `"visited"`
+6. 既有 Phase 1／2 單元測試不得回歸
+
 ## SpotTheBall 原型
 
 `index.html`、`stadiums.js`、`teams.js` 僅供球場資料與互動參考。  

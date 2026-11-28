@@ -208,6 +208,7 @@ test("Phase 1 full offline acceptance (Spec §15 + AGENTS.md #1–#6)", async ({
     buffer: exportedBytes
   });
   await expect(page.getByTestId("import-backup-modal")).toBeVisible();
+  await page.getByTestId("import-mode-replace").click();
   await expect(page.getByTestId("import-overwrite-warning")).toBeVisible();
   await page.getByTestId("confirm-import-replace-btn").click();
   await expect(page.getByTestId("import-backup-modal")).toHaveCount(0);

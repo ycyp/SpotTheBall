@@ -118,6 +118,8 @@ export function formatBackupError(
         return translate("backup.errorChecksum");
       case "INTEGRITY_FAILED":
         return translate("backup.errorIntegrity", { detail: error.message });
+      case "MERGE_CONFLICTS":
+        return translate("backup.errorMergeConflicts");
       default:
         return error.message;
     }

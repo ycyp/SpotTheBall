@@ -139,7 +139,7 @@ interface Repositories {
 5. 寫 `manifest.json`（formatVersion 1、schemaVersion 1）  
 6. ZIP，副檔名 `.collectbox`
 
-**匯入（Phase 1 = 整庫取代）**
+**匯入（Phase 1 = 整庫取代；必須保留）**
 
 1. 解 ZIP、驗證 checksums  
 2. `schemaVersion` 比對（較新則拒絕）  
@@ -148,7 +148,32 @@ interface Repositories {
 5. 單一 transaction：清空業務表 → 插入列 → BlobStore 寫入  
 6. 啟動時 reconcile（不寫 status=visited）
 
-合併匯入留給 Phase 3。
+**合併匯入（Phase 3）**
+
+規格 §11.2：以 UUID 比對；同一 UUID 以 `updatedAt` 較新者為準，但若兩邊皆有修改，需保留衝突版本並提示使用者，不得靜默覆蓋。
+
+Phase 5 才有 Operation Log／共同祖先，故「兩邊皆有修改」在 Phase 3 操作化為：
+
+- 識別鍵：列的 `id`（`app_settings` 為 `singleton`）
+- `editedAfterCreate(row)` = `row.updatedAt > row.createdAt`
+- canonical 相等 = 該列所有持久化欄位（含 `deletedAt`）深層相等
+
+每個表、每個 UUID：
+
+| 情況 | 決定 |
+| --- | --- |
+| 只在備份 | `insert` incoming |
+| 只在本機 | `keep-local` |
+| 兩邊都有且 canonical 相等 | `keep-local`（no-op） |
+| 兩邊都有、內容不同、兩邊都 `editedAfterCreate` | `conflict`（同時保留 local 與 incoming payload，不寫入） |
+| 兩邊都有、內容不同、其餘 | 取 `updatedAt` 較新者；`updatedAt` 相同則 `conflict` |
+
+套用合併後仍須 `validateDatabaseSnapshot`，並 reconcile `isVisited`（只掃 Visit，不寫 `status="visited"`）。  
+衝突未解決前不得套用該列。Media 同 ID 但 `sha256` 不同視為內容不同，走同一規則，禁止默默覆蓋 blob。
+
+`importCollectboxReplace` 與合併匯入並存；UI 必須讓使用者明確選「整份還原」或「合併」。
+
+Domain 層（`packages/core`）只輸出決定與衝突列表，不碰 Dexie／ZIP／UI。
 
 ---
 
@@ -192,12 +217,12 @@ Use case：建立 Collection 複本 + N 筆 Entry + 可選 Place。
 
 ## 11. 給 Antigravity 的實作順序
 
-1. pnpm monorepo + `packages/core` 型別與測試（紅／綠）  
-2. `packages/database` Dexie schema version 1  
-3. `packages/media` BlobStore  
-4. Use cases：CRUD、markVisitedManual、deleteVisit  
-5. `packages/backup` 匯出／還原 round-trip 測試（含一張照片）  
-6. `apps/web` 繁中 UI 接上 Use cases  
-7. 依規格 §15 用 Playwright 或手動清單勾驗收  
+Phase 1／2 已在 `main`。Phase 3 從這裡接：
 
-完成後開 PR，交 Cursor 對規格做 review。
+1. `packages/core` 合併決定純函式與測試（紅／綠）  
+2. `packages/backup` `importCollectboxMerge`（先有衝突則拒絕套用；Replace 路徑不回歸）  
+3. 設定頁：合併匯入 vs 整份還原；列出衝突、讓使用者逐筆選 local／incoming  
+4. Schema migration runner（v1 no-op）；未新表前不 bump `schemaVersion`  
+5. 之後才做縮圖、備份提醒、Capacitor 跨平台互還原  
+
+每一層完成後交 Cursor 對規格做 review，通過再進下一層。

@@ -1,6 +1,8 @@
 import type {
   BackupManifest,
-  ISODateTime
+  ISODateTime,
+  MultiTableMergeConflict,
+  MultiTableMergeResult
 } from "@collection-mania/core";
 import type {
   DatabaseSnapshot,
@@ -55,22 +57,28 @@ export type BackupErrorCode =
   | "INVALID_STORAGE_KEY"
   | "MISSING_MEDIA_BLOB"
   | "MEDIA_SHA256_MISMATCH"
-  | "INTEGRITY_FAILED";
+  | "INTEGRITY_FAILED"
+  | "MERGE_CONFLICTS";
 
 export class BackupError extends Error {
   readonly code: BackupErrorCode;
   readonly issues?: IntegrityIssue[];
+  readonly conflicts?: MultiTableMergeConflict[];
 
   constructor(
     code: BackupErrorCode,
     message: string,
-    issues?: IntegrityIssue[]
+    issues?: IntegrityIssue[],
+    conflicts?: MultiTableMergeConflict[]
   ) {
     super(message);
     this.name = "BackupError";
     this.code = code;
     if (issues !== undefined) {
       this.issues = issues;
+    }
+    if (conflicts !== undefined) {
+      this.conflicts = conflicts;
     }
   }
 }
@@ -136,6 +144,47 @@ export interface ImportCollectboxResult {
   restoredBlobCount: number;
 }
 
+export type SnapshotTableMap = {
+  [K in keyof DatabaseSnapshot]: DatabaseSnapshot[K];
+};
+
+export interface MergeCollectboxPreviewResult {
+  manifest: BackupManifest;
+  inspected: InspectedCollectbox;
+  merge: MultiTableMergeResult<SnapshotTableMap>;
+  conflicts: MultiTableMergeConflict[];
+  hasConflicts: boolean;
+}
+
+export type MergeConflictChoice = "local" | "incoming";
+
+export interface MergeConflictResolution {
+  table: string;
+  id: string;
+  choice: MergeConflictChoice;
+}
+
+export interface MergeCollectboxOptions {
+  fileName?: string;
+  now?: ISODateTime;
+  /** Whether to record an "import" entry in backup_history after merge. Defaults to true. */
+  recordHistory?: boolean;
+  /**
+   * Explicit user choices for conflicted rows.
+   * Every conflict reported by preview must have a resolution before merge will apply;
+   * if any conflict remains unresolved, merge aborts with MERGE_CONFLICTS and zero writes.
+   */
+  resolutions?: readonly MergeConflictResolution[];
+}
+
+export interface MergeCollectboxResult {
+  manifest: BackupManifest;
+  merge: MultiTableMergeResult<SnapshotTableMap>;
+  integrity: IntegrityReport;
+  writtenBlobCount: number;
+  resolvedConflictCount: number;
+}
+
 export interface BackupService {
   exportCollectbox(
     options?: ExportCollectboxOptions
@@ -148,4 +197,11 @@ export interface BackupService {
     input: BinaryInput,
     options?: ImportCollectboxOptions
   ): Promise<ImportCollectboxResult>;
+  importCollectboxMergePreview(
+    input: BinaryInput
+  ): Promise<MergeCollectboxPreviewResult>;
+  importCollectboxMerge(
+    input: BinaryInput,
+    options?: MergeCollectboxOptions
+  ): Promise<MergeCollectboxResult>;
 }

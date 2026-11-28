@@ -23,6 +23,7 @@ import {
   type VisitMedia
 } from "@collection-mania/core";
 import { validateDatabaseSnapshot } from "../integrity.js";
+import { runSchemaMigrations, type MigrationRunResult } from "../migrate.js";
 import { createDefaultAppSettings } from "../migrations.js";
 import type {
   AppSettingsRepository,
@@ -995,16 +996,34 @@ export class DexieRepositories implements Repositories {
     };
   }
 
+  async runMigrations(
+    now: ISODateTime = new Date().toISOString()
+  ): Promise<MigrationRunResult> {
+    return this.runTransaction(async () =>
+      runSchemaMigrations(
+        {
+          listAppliedMigrations: () => this.db.schemaMigrations.toArray(),
+          recordMigration: async (record) => {
+            await this.db.schemaMigrations.put(record);
+          }
+        },
+        { now }
+      )
+    );
+  }
+
   async initialize(): Promise<void> {
     const now = new Date().toISOString();
     await this.runTransaction(async () => {
-      const migration = await this.db.schemaMigrations.get(SCHEMA_VERSION);
-      if (!migration) {
-        await this.db.schemaMigrations.put({
-          version: SCHEMA_VERSION,
-          appliedAt: now
-        });
-      }
+      await runSchemaMigrations(
+        {
+          listAppliedMigrations: () => this.db.schemaMigrations.toArray(),
+          recordMigration: async (record) => {
+            await this.db.schemaMigrations.put(record);
+          }
+        },
+        { now }
+      );
 
       const settings = await this.db.appSettings.get(APP_SETTINGS_ID);
       if (!settings) {
