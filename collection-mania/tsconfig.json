@@ -4,6 +4,7 @@
     { "path": "./packages/core" },
     { "path": "./packages/database" },
     { "path": "./packages/media" },
+    { "path": "./packages/location" },
     { "path": "./packages/usecases" },
     { "path": "./packages/backup" },
     { "path": "./packages/i18n" },

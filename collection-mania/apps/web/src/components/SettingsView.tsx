@@ -24,6 +24,8 @@ export function SettingsView() {
   const tr = createTranslator(locale);
 
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [radiusInput, setRadiusInput] = useState("200");
+  const [accuracyInput, setAccuracyInput] = useState("50");
   const [templates, setTemplates] = useState<CatalogTemplate[]>([]);
   const [persistentGranted, setPersistentGranted] = useState<boolean | null>(
     null
@@ -42,6 +44,8 @@ export function SettingsView() {
       ]);
       if (active) {
         setSettings(s);
+        setRadiusInput(String(s.defaultCheckinRadiusMeters));
+        setAccuracyInput(String(s.defaultAccuracyMeters));
         setTemplates(list);
         setPersistentGranted(runtime.persistentStorageGranted);
       }
@@ -50,6 +54,35 @@ export function SettingsView() {
       active = false;
     };
   }, [revision]);
+
+  async function handleSaveCheckinDefaults(e: React.FormEvent) {
+    e.preventDefault();
+    const nextRadius = Number(radiusInput);
+    const nextAccuracy = Number(accuracyInput);
+    if (
+      !Number.isFinite(nextRadius) ||
+      nextRadius <= 0 ||
+      !Number.isFinite(nextAccuracy) ||
+      nextAccuracy <= 0
+    ) {
+      showToast({ kind: "error", text: "打卡半徑與精度門檻須為大於 0 的數字。" });
+      return;
+    }
+    setBusy(true);
+    try {
+      const runtime = await getClientRuntime();
+      const updated = await runtime.repos.settings.update({
+        defaultCheckinRadiusMeters: Math.round(nextRadius),
+        defaultAccuracyMeters: Math.round(nextAccuracy)
+      });
+      setSettings(updated);
+      setRadiusInput(String(updated.defaultCheckinRadiusMeters));
+      setAccuracyInput(String(updated.defaultAccuracyMeters));
+      showToast({ kind: "success", text: "已更新預設打卡半徑與精度門檻。" });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleLocaleChange(nextLocale: Locale) {
     setBusy(true);
@@ -147,12 +180,52 @@ export function SettingsView() {
               meters: settings?.defaultCheckinRadiusMeters ?? 200
             })}
           </li>
-          <li>
+          <li data-testid="settings-default-accuracy">
             {tr("settings.defaultAccuracy", {
               meters: settings?.defaultAccuracyMeters ?? 50
             })}
           </li>
         </ul>
+
+        <form
+          onSubmit={handleSaveCheckinDefaults}
+          className="mt-4 flex flex-wrap items-end gap-3"
+        >
+          <div>
+            <label className="block text-xs font-medium text-slate-600">
+              預設半徑（公尺）
+            </label>
+            <input
+              type="number"
+              min={1}
+              data-testid="settings-radius-input"
+              value={radiusInput}
+              onChange={(e) => setRadiusInput(e.target.value)}
+              className="mt-1 w-32 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600">
+              精度門檻（公尺）
+            </label>
+            <input
+              type="number"
+              min={1}
+              data-testid="settings-accuracy-input"
+              value={accuracyInput}
+              onChange={(e) => setAccuracyInput(e.target.value)}
+              className="mt-1 w-32 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={busy}
+            data-testid="settings-save-checkin-btn"
+            className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {tr("common.save")}
+          </button>
+        </form>
       </section>
 
       {/* Local Storage & Backup */}

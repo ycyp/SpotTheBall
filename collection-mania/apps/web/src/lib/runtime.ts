@@ -5,11 +5,17 @@ import {
   createBackupService,
   type BackupService
 } from "@collection-mania/backup";
+import { GpsCheckinError } from "@collection-mania/core";
 import {
   createDexieRepositories,
   type DexieRepositories
 } from "@collection-mania/database";
 import type { MessageKey } from "@collection-mania/i18n";
+import {
+  LocationError,
+  WebGeolocationProvider,
+  type LocationProvider
+} from "@collection-mania/location";
 import {
   IndexedDbBlobStore,
   createMediaService,
@@ -21,6 +27,7 @@ export interface ClientRuntime {
   repos: DexieRepositories;
   blobStore: IndexedDbBlobStore;
   mediaService: MediaService;
+  locationProvider: LocationProvider;
   useCases: UseCases;
   backupService: BackupService;
   persistentStorageGranted: boolean | null;
@@ -29,7 +36,8 @@ export interface ClientRuntime {
 let runtimePromise: Promise<ClientRuntime> | null = null;
 
 /**
- * Lazily initializes the client-only Local-First runtime (IndexedDB + Dexie + BlobStore).
+ * Lazily initializes the client-only Local-First runtime
+ * (IndexedDB + Dexie + BlobStore + WebGeolocationProvider).
  * Never invoked during static export prerender.
  */
 export function getClientRuntime(): Promise<ClientRuntime> {
@@ -46,7 +54,12 @@ export function getClientRuntime(): Promise<ClientRuntime> {
 
       const blobStore = new IndexedDbBlobStore();
       const mediaService = createMediaService({ repos, blobStore });
-      const useCases = createUseCases({ repos, mediaService });
+      const locationProvider = new WebGeolocationProvider();
+      const useCases = createUseCases({
+        repos,
+        mediaService,
+        locationProvider
+      });
       const backupService = createBackupService({ repos, blobStore });
 
       let persistentStorageGranted: boolean | null = null;
@@ -62,6 +75,7 @@ export function getClientRuntime(): Promise<ClientRuntime> {
         repos,
         blobStore,
         mediaService,
+        locationProvider,
         useCases,
         backupService,
         persistentStorageGranted
@@ -85,7 +99,10 @@ export function triggerDownload(blob: Blob, fileName: string): void {
 
 export function formatBackupError(
   error: unknown,
-  translate: (key: MessageKey, params?: Record<string, string | number>) => string
+  translate: (
+    key: MessageKey,
+    params?: Record<string, string | number>
+  ) => string
 ): string {
   if (error instanceof BackupError) {
     switch (error.code) {
@@ -105,5 +122,49 @@ export function formatBackupError(
         return error.message;
     }
   }
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function formatGpsCheckinError(
+  error: unknown,
+  translate: (
+    key: MessageKey,
+    params?: Record<string, string | number>
+  ) => string
+): string {
+  if (error instanceof GpsCheckinError) {
+    const e = error.eligibility;
+    if (error.code === "PLACE_MISSING_COORDINATES") {
+      return translate("detail.gpsNoCoords");
+    }
+    if (e && error.code === "OUT_OF_RADIUS") {
+      return translate("detail.gpsErrorOutOfRadius", {
+        distance: Math.round(e.distanceMeters),
+        radius: Math.round(e.radiusMeters),
+        accuracy: Math.round(e.accuracyMeters)
+      });
+    }
+    if (e && error.code === "ACCURACY_TOO_LOW") {
+      return translate("detail.gpsErrorAccuracy", {
+        accuracy: Math.round(e.accuracyMeters),
+        maxAccuracy: Math.round(e.maxAccuracyMeters),
+        distance: Math.round(e.distanceMeters)
+      });
+    }
+    if (e && error.code === "ACCURACY_AND_RADIUS_FAILED") {
+      return translate("detail.gpsErrorBoth", {
+        distance: Math.round(e.distanceMeters),
+        radius: Math.round(e.radiusMeters),
+        accuracy: Math.round(e.accuracyMeters),
+        maxAccuracy: Math.round(e.maxAccuracyMeters)
+      });
+    }
+    return error.message;
+  }
+
+  if (error instanceof LocationError) {
+    return error.message;
+  }
+
   return error instanceof Error ? error.message : String(error);
 }

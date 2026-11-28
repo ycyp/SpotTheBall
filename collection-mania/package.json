@@ -11,6 +11,7 @@
     "test:core": "pnpm --filter @collection-mania/core test",
     "test:database": "pnpm --filter @collection-mania/database test",
     "test:media": "pnpm --filter @collection-mania/media test",
+    "test:location": "pnpm --filter @collection-mania/location test",
     "test:usecases": "pnpm --filter @collection-mania/usecases test",
     "test:backup": "pnpm --filter @collection-mania/backup test",
     "test:i18n": "pnpm --filter @collection-mania/i18n test",

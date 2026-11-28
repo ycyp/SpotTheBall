@@ -300,3 +300,15 @@ export const manualVisitInputSchema = z.object({
   rating: z.number().int().min(1).max(5).optional(),
   now: isoDateTimeSchema.optional()
 });
+
+export const gpsVisitInputSchema = z.object({
+  id: uuidSchema.optional(),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracy: z.number().nonnegative(),
+  visitedAt: isoDateTimeSchema.optional(),
+  timezone: z.string().optional(),
+  notes: z.string().optional(),
+  rating: z.number().int().min(1).max(5).optional(),
+  now: isoDateTimeSchema.optional()
+});

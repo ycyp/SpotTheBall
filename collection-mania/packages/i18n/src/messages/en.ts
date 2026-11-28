@@ -7,6 +7,8 @@ import type { MessageDictionary } from "./zh-Hant.js";
 export const enMessages: MessageDictionary = {
   "app.name": "Collection Mania",
   "nav.home": "Collections",
+  "nav.map": "Map",
+  "nav.timeline": "Timeline",
   "nav.settings": "Settings & Backup",
   "status.not_visited": "Not Visited",
   "status.planned": "Planned",

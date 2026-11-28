@@ -19,6 +19,7 @@
   "dependencies": {
     "@collection-mania/core": "workspace:*",
     "@collection-mania/database": "workspace:*",
+    "@collection-mania/location": "workspace:*",
     "@collection-mania/media": "workspace:*"
   },
   "devDependencies": {

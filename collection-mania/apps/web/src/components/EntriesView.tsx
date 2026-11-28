@@ -25,6 +25,7 @@ export function EntriesView() {
   const revision = useUiStore((s) => s.revision);
   const goHome = useUiStore((s) => s.goHome);
   const openEntry = useUiStore((s) => s.openEntry);
+  const openCollectionMap = useUiStore((s) => s.openCollectionMap);
   const setStatusFilter = useUiStore((s) => s.setStatusFilter);
   const setVisitedFilter = useUiStore((s) => s.setVisitedFilter);
   const setSearchQuery = useUiStore((s) => s.setSearchQuery);
@@ -47,6 +48,8 @@ export function EntriesView() {
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<EntryStatus>("not_visited");
   const [placeName, setPlaceName] = useState("");
+  const [placeLat, setPlaceLat] = useState("");
+  const [placeLng, setPlaceLng] = useState("");
   const [radiusInput, setRadiusInput] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -110,9 +113,25 @@ export function EntriesView() {
     try {
       const runtime = await getClientRuntime();
       let placeId: string | undefined;
-      if (placeName.trim()) {
+      const parsedLat = placeLat.trim() ? Number(placeLat.trim()) : undefined;
+      const parsedLng = placeLng.trim() ? Number(placeLng.trim()) : undefined;
+      if (
+        placeName.trim() ||
+        (parsedLat !== undefined &&
+          parsedLng !== undefined &&
+          Number.isFinite(parsedLat) &&
+          Number.isFinite(parsedLng))
+      ) {
         const place = await runtime.useCases.places.createPlace({
-          name: placeName.trim()
+          name: placeName.trim() || title.trim(),
+          latitude:
+            parsedLat !== undefined && Number.isFinite(parsedLat)
+              ? parsedLat
+              : undefined,
+          longitude:
+            parsedLng !== undefined && Number.isFinite(parsedLng)
+              ? parsedLng
+              : undefined
         });
         placeId = place.id;
       }
@@ -137,6 +156,8 @@ export function EntriesView() {
       setDescription("");
       setStatus("not_visited");
       setPlaceName("");
+      setPlaceLat("");
+      setPlaceLng("");
       setRadiusInput("");
       setShowCreate(false);
       bumpRevision();
@@ -191,14 +212,24 @@ export function EntriesView() {
             ) : null}
           </div>
 
-          <button
-            type="button"
-            data-testid="open-create-entry-btn"
-            onClick={() => setShowCreate(true)}
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
-          >
-            + {tr("entries.newEntry")}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-testid="open-collection-map-btn"
+              onClick={() => openCollectionMap(collectionId)}
+              className="rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+            >
+              {tr("entries.openCollectionMap")}
+            </button>
+            <button
+              type="button"
+              data-testid="open-create-entry-btn"
+              onClick={() => setShowCreate(true)}
+              className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700"
+            >
+              + {tr("entries.newEntry")}
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -358,6 +389,33 @@ export function EntriesView() {
                 placeholder="選填，非地點型收藏可留空"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  {tr("entries.fieldPlaceLat")}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  value={placeLat}
+                  onChange={(e) => setPlaceLat(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600">
+                  {tr("entries.fieldPlaceLng")}
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  value={placeLng}
+                  onChange={(e) => setPlaceLng(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
             </div>
 
             <div>

@@ -19,6 +19,7 @@ import type {
   entryStatusSchema,
   entryTagSchema,
   fieldValueSchema,
+  gpsVisitInputSchema,
   isoDateTimeSchema,
   localeSchema,
   manualVisitInputSchema,
@@ -69,6 +70,12 @@ export type BackupManifestCounts = z.infer<typeof backupManifestCountsSchema>;
 export type BackupManifest = z.infer<typeof backupManifestSchema>;
 export type AppSettings = z.infer<typeof appSettingsSchema>;
 export type ManualVisitInput = z.infer<typeof manualVisitInputSchema>;
+export type GpsVisitInput = z.infer<typeof gpsVisitInputSchema>;
+
+export interface GeoPoint {
+  latitude: number;
+  longitude: number;
+}
 
 export type EntryDisplayBadge = EntryStatus | "visited";
 
@@ -134,4 +141,18 @@ export interface CheckinEligibilityResult {
   maxAccuracyMeters: number;
   distanceMeters: number;
   accuracyMeters: number;
+}
+
+export type GpsCheckinErrorCode =
+  | "ENTRY_DELETED"
+  | "PLACE_MISSING_COORDINATES"
+  | "ACCURACY_TOO_LOW"
+  | "OUT_OF_RADIUS"
+  | "ACCURACY_AND_RADIUS_FAILED";
+
+export interface GpsVisitResult {
+  /** Unmodified CollectionEntry; status is NEVER changed by creating a GPS Visit. */
+  entry: CollectionEntry;
+  visit: Visit;
+  eligibility: CheckinEligibilityResult;
 }

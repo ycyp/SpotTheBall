@@ -8,13 +8,17 @@ import { EntriesView } from "./EntriesView";
 import { EntryDetailView } from "./EntryDetailView";
 import { HomeView } from "./HomeView";
 import { ImportBackupModal } from "./ImportBackupModal";
+import { MapView } from "./MapView";
 import { SettingsView } from "./SettingsView";
+import { TimelineView } from "./TimelineView";
 
 export function CollectionManiaApp() {
   const view = useUiStore((s) => s.view);
   const locale = useUiStore((s) => s.locale);
   const toast = useUiStore((s) => s.toast);
   const goHome = useUiStore((s) => s.goHome);
+  const openGlobalMap = useUiStore((s) => s.openGlobalMap);
+  const openTimeline = useUiStore((s) => s.openTimeline);
   const openSettings = useUiStore((s) => s.openSettings);
   const setLocale = useUiStore((s) => s.setLocale);
   const showToast = useUiStore((s) => s.showToast);
@@ -44,10 +48,17 @@ export function CollectionManiaApp() {
     };
   }, [setLocale, showToast]);
 
+  const navClass = (active: boolean) =>
+    `rounded-lg px-3 py-1.5 text-sm font-medium ${
+      active
+        ? "bg-indigo-50 text-indigo-700"
+        : "text-slate-600 hover:bg-slate-100"
+    }`;
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <button
             type="button"
             onClick={goHome}
@@ -66,28 +77,38 @@ export function CollectionManiaApp() {
             </div>
           </button>
 
-          <nav className="flex items-center gap-1.5">
+          <nav className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               data-testid="nav-home-btn"
               onClick={goHome}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                view !== "settings"
-                  ? "bg-indigo-50 text-indigo-700"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
+              className={navClass(
+                view === "home" || view === "entries" || view === "detail"
+              )}
             >
               {tr("nav.home")}
             </button>
             <button
               type="button"
+              data-testid="nav-map-btn"
+              onClick={openGlobalMap}
+              className={navClass(view === "map")}
+            >
+              {tr("nav.map")}
+            </button>
+            <button
+              type="button"
+              data-testid="nav-timeline-btn"
+              onClick={openTimeline}
+              className={navClass(view === "timeline")}
+            >
+              {tr("nav.timeline")}
+            </button>
+            <button
+              type="button"
               data-testid="nav-settings-btn"
               onClick={openSettings}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
-                view === "settings"
-                  ? "bg-indigo-50 text-indigo-700"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
+              className={navClass(view === "settings")}
             >
               {tr("nav.settings")}
             </button>
@@ -121,6 +142,8 @@ export function CollectionManiaApp() {
         {view === "home" ? <HomeView /> : null}
         {view === "entries" ? <EntriesView /> : null}
         {view === "detail" ? <EntryDetailView /> : null}
+        {view === "map" ? <MapView /> : null}
+        {view === "timeline" ? <TimelineView /> : null}
         {view === "settings" ? <SettingsView /> : null}
       </main>
 

@@ -9,7 +9,14 @@ import {
 } from "@collection-mania/core";
 import type { InspectedCollectbox } from "@collection-mania/backup";
 
-export type AppView = "home" | "entries" | "detail" | "settings";
+export type AppView =
+  | "home"
+  | "entries"
+  | "detail"
+  | "map"
+  | "timeline"
+  | "settings";
+
 export type VisitedFilter = "all" | "visited" | "unvisited";
 
 export interface ToastMessage {
@@ -24,10 +31,20 @@ export interface PendingImportState {
   error?: string;
 }
 
+export interface MapFocusTarget {
+  entryId: UUID;
+  collectionId: UUID;
+  latitude: number;
+  longitude: number;
+  title: string;
+}
+
 interface UiState {
   view: AppView;
   selectedCollectionId: UUID | null;
   selectedEntryId: UUID | null;
+  mapCollectionId: UUID | null;
+  mapFocus: MapFocusTarget | null;
   locale: Locale;
   statusFilter: EntryStatus | "all";
   visitedFilter: VisitedFilter;
@@ -39,6 +56,12 @@ interface UiState {
   goHome: () => void;
   openCollection: (collectionId: UUID) => void;
   openEntry: (collectionId: UUID, entryId: UUID) => void;
+  openGlobalMap: () => void;
+  openCollectionMap: (collectionId: UUID) => void;
+  openMapFocusedOn: (target: MapFocusTarget) => void;
+  setMapCollectionId: (collectionId: UUID | null) => void;
+  clearMapFocus: () => void;
+  openTimeline: () => void;
   openSettings: () => void;
   setLocale: (locale: Locale) => void;
   setStatusFilter: (status: EntryStatus | "all") => void;
@@ -57,6 +80,8 @@ export const useUiStore = create<UiState>((set) => ({
   view: "home",
   selectedCollectionId: null,
   selectedEntryId: null,
+  mapCollectionId: null,
+  mapFocus: null,
   locale: DEFAULT_UI_LOCALE,
   statusFilter: "all",
   visitedFilter: "all",
@@ -86,6 +111,38 @@ export const useUiStore = create<UiState>((set) => ({
       selectedCollectionId: collectionId,
       selectedEntryId: entryId
     }),
+  openGlobalMap: () =>
+    set({
+      view: "map",
+      mapCollectionId: null,
+      mapFocus: null,
+      statusFilter: "all",
+      visitedFilter: "all",
+      searchQuery: ""
+    }),
+  openCollectionMap: (collectionId) =>
+    set({
+      view: "map",
+      selectedCollectionId: collectionId,
+      mapCollectionId: collectionId,
+      mapFocus: null,
+      statusFilter: "all",
+      visitedFilter: "all",
+      searchQuery: ""
+    }),
+  openMapFocusedOn: (target) =>
+    set({
+      view: "map",
+      mapCollectionId: null,
+      mapFocus: target,
+      statusFilter: "all",
+      visitedFilter: "all",
+      searchQuery: ""
+    }),
+  setMapCollectionId: (mapCollectionId) =>
+    set({ mapCollectionId, mapFocus: null }),
+  clearMapFocus: () => set({ mapFocus: null }),
+  openTimeline: () => set({ view: "timeline" }),
   openSettings: () => set({ view: "settings" }),
   setLocale: (locale) => set({ locale }),
   setStatusFilter: (statusFilter) => set({ statusFilter }),

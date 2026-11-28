@@ -9,7 +9,7 @@ import {
 } from "@collection-mania/core";
 import { createTranslator } from "@collection-mania/i18n";
 import type { EntryDetail } from "@collection-mania/usecases";
-import { getClientRuntime } from "@/lib/runtime";
+import { formatGpsCheckinError, getClientRuntime } from "@/lib/runtime";
 import { useUiStore } from "@/lib/ui-store";
 import { StatusBadges } from "./StatusBadges";
 
@@ -31,6 +31,8 @@ export function EntryDetailView() {
 
   const [visitNotes, setVisitNotes] = useState("");
   const [visitRating, setVisitRating] = useState("");
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [gpsChecking, setGpsChecking] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editRadius, setEditRadius] = useState("");
@@ -148,8 +150,7 @@ export function EntryDetailView() {
     }
   }
 
-  async function handleMarkVisitedManual(e: React.FormEvent) {
-    e.preventDefault();
+  async function recordManualVisit() {
     if (!entryId) return;
     setBusy(true);
     try {
@@ -164,6 +165,7 @@ export function EntryDetailView() {
       });
       setVisitNotes("");
       setVisitRating("");
+      setGpsError(null);
       bumpRevision();
     } catch (error) {
       showToast({
@@ -171,6 +173,44 @@ export function EntryDetailView() {
         text: error instanceof Error ? error.message : String(error)
       });
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleMarkVisitedManual(e: React.FormEvent) {
+    e.preventDefault();
+    await recordManualVisit();
+  }
+
+  async function handleMarkVisitedGps() {
+    if (!entryId) return;
+    setBusy(true);
+    setGpsChecking(true);
+    setGpsError(null);
+    try {
+      const runtime = await getClientRuntime();
+      const parsedRating = visitRating ? Number(visitRating) : undefined;
+      const result = await runtime.useCases.visits.markVisitedGps(entryId, {
+        notes: visitNotes.trim() || undefined,
+        rating:
+          parsedRating && parsedRating >= 1 && parsedRating <= 5
+            ? parsedRating
+            : undefined
+      });
+      setVisitNotes("");
+      setVisitRating("");
+      bumpRevision();
+      showToast({
+        kind: "success",
+        text: tr("detail.gpsSuccess", {
+          distance: Math.round(result.eligibility.distanceMeters),
+          accuracy: Math.round(result.eligibility.accuracyMeters)
+        })
+      });
+    } catch (error) {
+      setGpsError(formatGpsCheckinError(error, tr));
+    } finally {
+      setGpsChecking(false);
       setBusy(false);
     }
   }
@@ -386,46 +426,89 @@ export function EntryDetailView() {
         </div>
       </section>
 
-      {/* Manual Visit Section */}
+      {/* GPS & Manual Visit Section (Spec v1.2 §8.3: honest GPS, never overwrite status) */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-base font-bold text-slate-900">
-          {tr("detail.visitSection")}（{detail.visits.length}）
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-slate-900">
+            {tr("detail.visitSection")}（{detail.visits.length}）
+          </h2>
+          <span className="text-xs text-slate-500">
+            {tr("detail.effectiveRadius", {
+              radius: detail.effectiveCheckinRadiusMeters
+            })}
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          {tr("detail.gpsCheckinHint")}
+        </p>
 
         <form
           onSubmit={handleMarkVisitedManual}
-          className="mt-3 flex flex-col gap-2 sm:flex-row"
+          className="mt-3 flex flex-col gap-2"
         >
-          <input
-            type="text"
-            data-testid="visit-notes-input"
-            value={visitNotes}
-            onChange={(e) => setVisitNotes(e.target.value)}
-            placeholder={tr("detail.visitNotesPlaceholder")}
-            className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          />
-          <select
-            data-testid="visit-rating-select"
-            value={visitRating}
-            onChange={(e) => setVisitRating(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="">{tr("detail.visitRatingLabel")}</option>
-            <option value="5">★★★★★ (5)</option>
-            <option value="4">★★★★ (4)</option>
-            <option value="3">★★★ (3)</option>
-            <option value="2">★★ (2)</option>
-            <option value="1">★ (1)</option>
-          </select>
-          <button
-            type="submit"
-            disabled={busy}
-            data-testid="mark-visited-manual-btn"
-            className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-          >
-            {tr("detail.markVisitedBtn")}
-          </button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              data-testid="visit-notes-input"
+              value={visitNotes}
+              onChange={(e) => setVisitNotes(e.target.value)}
+              placeholder={tr("detail.visitNotesPlaceholder")}
+              className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <select
+              data-testid="visit-rating-select"
+              value={visitRating}
+              onChange={(e) => setVisitRating(e.target.value)}
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="">{tr("detail.visitRatingLabel")}</option>
+              <option value="5">★★★★★ (5)</option>
+              <option value="4">★★★★ (4)</option>
+              <option value="3">★★★ (3)</option>
+              <option value="2">★★ (2)</option>
+              <option value="1">★ (1)</option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              data-testid="mark-visited-gps-btn"
+              onClick={handleMarkVisitedGps}
+              className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+            >
+              {gpsChecking ? tr("detail.gpsChecking") : tr("detail.gpsCheckinBtn")}
+            </button>
+
+            <button
+              type="submit"
+              disabled={busy}
+              data-testid="mark-visited-manual-btn"
+              className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {tr("detail.markVisitedBtn")}
+            </button>
+          </div>
         </form>
+
+        {gpsError ? (
+          <div
+            data-testid="gps-checkin-error"
+            className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-900"
+          >
+            <span>{gpsError}</span>
+            <button
+              type="button"
+              disabled={busy}
+              data-testid="gps-fallback-manual-btn"
+              onClick={recordManualVisit}
+              className="shrink-0 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 disabled:opacity-50"
+            >
+              {tr("detail.gpsSwitchToManual")}
+            </button>
+          </div>
+        ) : null}
 
         <div className="mt-4 space-y-2" data-testid="visit-list">
           {detail.visits.length === 0 ? (
@@ -442,11 +525,40 @@ export function EntryDetailView() {
                     <span className="font-semibold text-slate-900">
                       {visit.visitedAt.slice(0, 19).replace("T", " ")} UTC
                     </span>
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                    <span
+                      data-testid={`visit-method-${visit.id}`}
+                      className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                        visit.checkinMethod === "gps"
+                          ? "bg-teal-100 text-teal-800"
+                          : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
                       {visit.checkinMethod === "manual"
                         ? tr("detail.visitMethodManual")
                         : tr("detail.visitMethodGps")}
                     </span>
+                    {visit.checkinMethod === "gps" &&
+                    visit.distanceToTarget !== undefined ? (
+                      <span
+                        data-testid={`visit-distance-${visit.id}`}
+                        className="text-xs text-slate-500"
+                      >
+                        {tr("detail.visitDistance", {
+                          meters: Math.round(visit.distanceToTarget)
+                        })}
+                      </span>
+                    ) : null}
+                    {visit.checkinMethod === "gps" &&
+                    visit.accuracy !== undefined ? (
+                      <span
+                        data-testid={`visit-accuracy-${visit.id}`}
+                        className="text-xs text-slate-500"
+                      >
+                        {tr("detail.visitAccuracy", {
+                          meters: Math.round(visit.accuracy)
+                        })}
+                      </span>
+                    ) : null}
                     {visit.rating ? (
                       <span className="text-xs font-medium text-amber-600">
                         {"★".repeat(visit.rating)}

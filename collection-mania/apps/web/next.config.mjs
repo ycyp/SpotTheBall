@@ -11,6 +11,7 @@ const nextConfig = {
     "@collection-mania/usecases",
     "@collection-mania/backup",
     "@collection-mania/i18n",
+    "@collection-mania/location",
     "@collection-mania/catalog"
   ]
 };

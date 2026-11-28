@@ -39,7 +39,7 @@
 - Visit 自動把 `collected` / `excluded` 蓋掉
 - Media 資料庫存裝置絕對路徑當權威來源
 - 打卡半徑只放在 Place
-- Phase 1 做 GPS 地圖、分享後端、影片、多裝置同步、成就
+- Phase 1 做 GPS 地圖（**Phase 2 已開放**）、分享後端、影片、多裝置同步、成就
 - 靜默覆蓋使用者修改過的範本欄位
 - 刪 Entry 時刪掉仍被引用的照片檔
 
@@ -53,6 +53,28 @@
 4. 刪最後一筆 Visit，回到原本 status，collected 還在
 5. 兩筆 Entry 共用一張圖，刪一筆圖還在
 6. 匯出 `.collectbox` → 清空 → 匯入，資料與照片一致
+
+## Phase 2 範圍（規格 v1.2 §5.2、§5.6、§8、§13）
+
+Phase 1 已通過並在 `main`。現在做 GPS 與地圖，**不要破壞 Phase 1 規則**。
+
+- GPS 打卡：`checkinMethod=gps` 的 Visit；不符半徑／精度時提示，可改手動補登
+- 半徑：`entry.checkinRadiusMeters ?? settings.defaultCheckinRadiusMeters`（預設 200）；精度門檻 `settings.defaultAccuracyMeters`（預設 50）
+- 地圖：MapLibre GL JS Adapter；全球收藏地圖、單一清單地圖；無座標的項目不強制上圖
+- 旅行時間軸：依 Visit 時間排序，可與地圖連動
+- Web 定位：`navigator.geolocation` Adapter（Capacitor 之後再接）；核心邏輯不得 import Capacitor
+- 誠實 GPS：畫面區分 GPS／手動；記錄 accuracy、distanceToTarget；禁止寫成「絕對到場證明」
+
+Phase 2 仍禁止：`status="visited"`、Visit 蓋掉 collected／excluded、半徑只放 Place、分享後端、成就、SQLite WASM、合併匯入、改產品定義。
+
+Phase 2 驗收至少：
+
+1. 有座標的項目：精度與距離都合格 → 新增 GPS Visit，status 不變
+2. 太遠或精度太差 → 拒絕 GPS，可改手動 Visit
+3. 同一 Place 兩筆 Entry 可用不同半徑
+4. 全球地圖與清單地圖可篩選；點標記進項目詳情
+5. 時間軸列出 GPS／手動 Visit；刪 Visit 後地圖／完成率更新且 collected 仍在
+6. Phase 1 六項驗收不得回歸
 
 ## SpotTheBall 原型
 

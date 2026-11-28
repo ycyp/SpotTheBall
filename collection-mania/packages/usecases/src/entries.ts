@@ -18,6 +18,9 @@ import type {
   EntryListItem,
   EntryMediaItem,
   EntryUseCases,
+  MappableEntryFilter,
+  MappableEntryItem,
+  MappablePlace,
   UpdateEntryPatch,
   UseCasesDeps,
   VisitMediaItem
@@ -170,6 +173,99 @@ export function createEntryUseCases(deps: UseCasesDeps): EntryUseCases {
       }
 
       return items;
+    },
+
+    /**
+     * Spec v1.2 §5.2:
+     * Lists active Entries that have an active Place with valid coordinates
+     * for either the Global Collection Map (collectionId omitted) or Single Collection Map.
+     * Entries without coordinates are never forced onto the map.
+     */
+    async listMappableEntries(
+      filter: MappableEntryFilter = {}
+    ): Promise<MappableEntryItem[]> {
+      const [collections, places, visits, settings] = await Promise.all([
+        repos.collections.list(),
+        repos.places.list(),
+        repos.visits.list(),
+        repos.settings.get()
+      ]);
+
+      const collectionById = new Map(collections.map((c) => [c.id, c]));
+      const placeById = new Map(places.map((p) => [p.id, p]));
+
+      const targetEntries = filter.collectionId
+        ? await repos.entries.listByCollection(filter.collectionId)
+        : await repos.entries.list();
+
+      const visitsByEntryId = new Map<UUID, typeof visits>();
+      for (const visit of visits) {
+        const list = visitsByEntryId.get(visit.entryId);
+        if (list) {
+          list.push(visit);
+        } else {
+          visitsByEntryId.set(visit.entryId, [visit]);
+        }
+      }
+
+      const normalizedSearch = filter.search?.trim().toLowerCase();
+      const results: MappableEntryItem[] = [];
+
+      for (const entry of targetEntries) {
+        const collection = collectionById.get(entry.collectionId);
+        if (!collection) {
+          continue;
+        }
+        if (!entry.placeId) {
+          continue;
+        }
+        const place = placeById.get(entry.placeId);
+        if (
+          !place ||
+          typeof place.latitude !== "number" ||
+          typeof place.longitude !== "number" ||
+          !Number.isFinite(place.latitude) ||
+          !Number.isFinite(place.longitude)
+        ) {
+          continue;
+        }
+
+        const entryVisits = visitsByEntryId.get(entry.id) ?? [];
+        const display = projectEntryDisplay(entry, entryVisits);
+
+        if (filter.status !== undefined && entry.status !== filter.status) {
+          continue;
+        }
+        if (
+          filter.isVisited !== undefined &&
+          display.isVisited !== filter.isVisited
+        ) {
+          continue;
+        }
+        if (normalizedSearch && normalizedSearch.length > 0) {
+          const titleMatch = entry.title
+            .toLowerCase()
+            .includes(normalizedSearch);
+          const descMatch =
+            entry.description?.toLowerCase().includes(normalizedSearch) ?? false;
+          const placeMatch = place.name
+            .toLowerCase()
+            .includes(normalizedSearch);
+          if (!titleMatch && !descMatch && !placeMatch) {
+            continue;
+          }
+        }
+
+        results.push({
+          entry,
+          collection,
+          place: place as MappablePlace,
+          display,
+          effectiveCheckinRadiusMeters: resolveRadius(entry, settings)
+        });
+      }
+
+      return results;
     },
 
     async updateEntry(

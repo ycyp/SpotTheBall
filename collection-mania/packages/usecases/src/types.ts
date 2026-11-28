@@ -1,4 +1,5 @@
 import type {
+  CheckinEligibilityResult,
   Collection,
   CollectionEntry,
   CollectionType,
@@ -18,6 +19,10 @@ import type {
 } from "@collection-mania/core";
 import type { Repositories } from "@collection-mania/database";
 import type {
+  GetPositionOptions,
+  LocationProvider
+} from "@collection-mania/location";
+import type {
   DeleteMediaResult,
   MediaService,
   SavePhotoInput
@@ -26,6 +31,7 @@ import type {
 export interface UseCasesDeps {
   repos: Repositories;
   mediaService: MediaService;
+  locationProvider?: LocationProvider;
 }
 
 export interface CreateCollectionInput {
@@ -172,6 +178,48 @@ export interface MarkVisitedManualUseCaseResult {
   display: EntryDisplayProjection;
 }
 
+export interface MarkVisitedGpsInput {
+  visitedAt?: ISODateTime;
+  timezone?: string;
+  notes?: string;
+  rating?: number;
+  now?: ISODateTime;
+  locationProvider?: LocationProvider;
+  positionOptions?: GetPositionOptions;
+}
+
+export interface MarkVisitedGpsUseCaseResult {
+  entry: CollectionEntry;
+  visit: Visit;
+  display: EntryDisplayProjection;
+  eligibility: CheckinEligibilityResult;
+}
+
+export interface TimelineVisitItem {
+  visit: Visit;
+  entry: CollectionEntry;
+  collection: Collection;
+  place?: Place;
+  display: EntryDisplayProjection;
+}
+
+export interface MappableEntryFilter extends EntryListFilter {
+  collectionId?: UUID;
+}
+
+export interface MappablePlace extends Place {
+  latitude: number;
+  longitude: number;
+}
+
+export interface MappableEntryItem {
+  entry: CollectionEntry;
+  collection: Collection;
+  place: MappablePlace;
+  display: EntryDisplayProjection;
+  effectiveCheckinRadiusMeters: number;
+}
+
 export interface DeleteVisitOptions {
   keepMedia?: boolean;
   deletedAt?: ISODateTime;
@@ -249,6 +297,9 @@ export interface EntryUseCases {
     collectionId: UUID,
     filter?: EntryListFilter
   ): Promise<EntryListItem[]>;
+  listMappableEntries(
+    filter?: MappableEntryFilter
+  ): Promise<MappableEntryItem[]>;
   updateEntry(
     entryId: UUID,
     patch: UpdateEntryPatch
@@ -269,11 +320,16 @@ export interface VisitUseCases {
     entryId: UUID,
     input?: ManualVisitInput
   ): Promise<MarkVisitedManualUseCaseResult>;
+  markVisitedGps(
+    entryId: UUID,
+    input?: MarkVisitedGpsInput
+  ): Promise<MarkVisitedGpsUseCaseResult>;
   deleteVisit(
     visitId: UUID,
     options?: DeleteVisitOptions
   ): Promise<DeleteVisitResult>;
   listVisitsByEntry(entryId: UUID): Promise<Visit[]>;
+  listVisitTimeline(): Promise<TimelineVisitItem[]>;
 }
 
 export interface MediaUseCases {
