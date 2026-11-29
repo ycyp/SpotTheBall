@@ -92,7 +92,7 @@ Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並�
 
 ## Phase 3 後續（縮圖 → 備份提醒 → Capacitor）
 
-合併匯入已在 `main`（`19b319e`）。原圖＋縮圖、`.collectbox` 的 `media/thumbnails/`、備份提醒、列表縮圖 UI、PWA＋Capacitor 殼已實作，**不要破壞 Phase 1／2／合併規則，也不要 bump `schemaVersion`**。
+合併匯入已在 `main`（`19b319e`）。原圖＋縮圖、`.collectbox`、備份提醒、列表縮圖、PWA＋Capacitor 殼、Node SQLite Adapter 已實作，**不要破壞 Phase 1／2／合併規則，也不要 bump `schemaVersion`。Web／Capacitor 執行期仍用 Dexie。**
 
 已完成（維持這些約束）：
 
@@ -117,9 +117,17 @@ Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並�
 - `CapacitorGeolocationProvider` 實作 `LocationProvider`；`types.ts`／`web-geolocation.ts` 零 Capacitor import
 - 兩個隔離 Dexie 實例雙向 `.collectbox` 還原（含照片／縮圖）；`schemaVersion` 維持 1
 
-還剩（之後有 Mac／真機再做，不是本層）：
+已完成（維持這些約束）：
 
-- 原生 SQLite Adapter（禁止 SQLite WASM）
+- `SqliteRepositories`（`@collection-mania/database/sqlite`）對齊 `DATABASE_SCHEMA.md` §3；Node 測用 **better-sqlite3**
+- **禁止** sql.js／SQLite WASM／OPFS；`schemaVersion` 維持 1
+- Domain 進出；SQLite 布林 0/1、JSON 字串；拒收 `status="visited"`、Place 半徑、絕對路徑 `storageKey`
+- `FileBlobStore`（`@collection-mania/media/file-blob-store`）相對鍵；Web／Capacitor 執行期仍 Dexie
+- Dexie ↔ SQLite 雙向 `.collectbox` 還原（含照片／縮圖）
+
+還剩（之後有 Mac／真機再做）：
+
+- 把 Capacitor App 接到 SQLite（例如 `@capacitor-community/sqlite`），不要改 Web Dexie
 - App Store／Play 上架與真機 E2E
 
 不要做：分享後端、成就、SQLite WASM、多裝置同步、改產品定義、衝突持久化新表、自動設 collection cover、時間軸／地圖縮圖

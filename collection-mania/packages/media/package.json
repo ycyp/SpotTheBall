@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./file-blob-store": {
+      "types": "./dist/file-blob-store.d.ts",
+      "import": "./dist/file-blob-store.js"
     }
   },
   "scripts": {
@@ -21,6 +25,7 @@
     "@collection-mania/database": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^22.15.0",
     "fake-indexeddb": "^6.0.0"
   }
 }

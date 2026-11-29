@@ -238,6 +238,7 @@ Phase 1／2 已在 `main`。Phase 3 從這裡接：
 7. 備份提醒：`shouldRemindBackup`（有 Entry／照片且 `lastBackupAt` 空或超過 7 天）；首頁／設定橫幅 — 已完成  
 8. 列表／卡片改用 `getThumbnailBlob`（詳情與匯出仍用原圖）— 已完成  
 9. PWA + Capacitor 殼（WebView 仍 Dexie）+ `.collectbox` 跨平台互還原測試 — 已完成  
-10. 原生 SQLite Adapter 以後再做（有 Mac／真機時）；禁止 SQLite WASM  
+10. 原生 SQLite Adapter（Node `better-sqlite3` 測契約；Web／Capacitor 暫仍 Dexie）— 已完成  
+11. 之後才 Capacitor Community SQLite 接到 App、上架與真機 E2E  
 
 每一層完成後交 Cursor 對規格做 review，通過再進下一層。

@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./sqlite": {
+      "types": "./dist/sqlite/index.d.ts",
+      "import": "./dist/sqlite/index.js"
     }
   },
   "scripts": {
@@ -18,9 +22,11 @@
   },
   "dependencies": {
     "@collection-mania/core": "workspace:*",
+    "better-sqlite3": "^12.6.2",
     "dexie": "^4.0.11"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "fake-indexeddb": "^6.0.0"
   }
 }
