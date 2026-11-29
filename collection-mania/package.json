@@ -18,6 +18,7 @@
     "test:catalog": "pnpm --filter @collection-mania/catalog test",
     "build:web": "pnpm --filter @collection-mania/web build",
     "dev:web": "pnpm --filter @collection-mania/web dev",
+    "cap:sync": "node ./scripts/cap-sync.mjs",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="收集狂 Collection Mania">
+  <rect width="512" height="512" rx="108" fill="#4f46e5"/>
+  <rect x="52" y="52" width="408" height="408" rx="76" fill="none" stroke="#c7d2fe" stroke-width="14" stroke-opacity="0.45"/>
+  <text x="256" y="304" text-anchor="middle" font-family="system-ui, -apple-system, 'Noto Sans TC', sans-serif" font-size="184" font-weight="800" fill="#ffffff" letter-spacing="6">CM</text>
+</svg>

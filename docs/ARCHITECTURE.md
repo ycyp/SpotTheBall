@@ -20,7 +20,7 @@ Domain（型別、Zod、isVisited、completion、半徑解析）
 Repository 介面（平台無關）
         │
         ├── DexieRepository          (Web)
-        └── SqliteRepository         (iOS/Android，Phase 1 可先留介面)
+        └── SqliteRepository         (原生 SQLite；Phase 3 Capacitor 先用 WebView+Dexie，Adapter 後做)
         │
         ▼
 BlobStore（storageKey → 檔案／Blob）
@@ -134,7 +134,7 @@ interface Repositories {
 - 暫定最長邊 400、JPEG 0.7
 - `.collectbox` 可選 `media/thumbnails/`；`includesThumbnails` 僅在 zip 實際含縮圖時為 true
 - 列表／卡片應走 `getThumbnailBlob`；詳情相簿與匯出仍走原圖
-- Capacitor 跨平台互還原尚未做
+- Phase 3 Capacitor／PWA：WebView 內仍用 Dexie + IndexedDB；跨平台靠 `.collectbox`，本層不做 SqliteRepository
 
 ---
 
@@ -237,6 +237,7 @@ Phase 1／2 已在 `main`。Phase 3 從這裡接：
 6. `.collectbox` 可選匯出／匯入 `media/thumbnails/` — 已完成  
 7. 備份提醒：`shouldRemindBackup`（有 Entry／照片且 `lastBackupAt` 空或超過 7 天）；首頁／設定橫幅 — 已完成  
 8. 列表／卡片改用 `getThumbnailBlob`（詳情與匯出仍用原圖）— 已完成  
-9. 之後才 Capacitor／跨平台互還原  
+9. PWA + Capacitor 殼（WebView 仍 Dexie）+ `.collectbox` 跨平台互還原測試 — 已完成  
+10. 原生 SQLite Adapter 以後再做（有 Mac／真機時）；禁止 SQLite WASM  
 
 每一層完成後交 Cursor 對規格做 review，通過再進下一層。

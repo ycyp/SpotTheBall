@@ -8,11 +8,7 @@ import {
   type Locale
 } from "@collection-mania/core";
 import { LOCALE_LABELS, createTranslator } from "@collection-mania/i18n";
-import {
-  formatBackupError,
-  getClientRuntime,
-  triggerDownload
-} from "@/lib/runtime";
+import { formatBackupError, getClientRuntime } from "@/lib/runtime";
 import { useUiStore } from "@/lib/ui-store";
 import { BackupReminderBanner } from "./BackupReminderBanner";
 
@@ -105,7 +101,11 @@ export function SettingsView() {
     try {
       const runtime = await getClientRuntime();
       const exported = await runtime.backupService.exportCollectbox();
-      triggerDownload(exported.blob, exported.fileName);
+      await runtime.backupExportAdapter.exportFile({
+        blob: exported.blob,
+        bytes: exported.bytes,
+        fileName: exported.fileName
+      });
       bumpRevision();
       showToast({
         kind: "success",
@@ -263,6 +263,12 @@ export function SettingsView() {
             : persistentGranted === false
               ? "瀏覽器未保證持久儲存，建議定期匯出 .collectbox 備份"
               : "由瀏覽器管理，建議定期匯出 .collectbox 備份"}
+        </p>
+        <p
+          data-testid="settings-pwa-hint"
+          className="mt-1 text-xs text-slate-500"
+        >
+          {tr("settings.pwaHint")}
         </p>
 
         <div className="mt-4 flex flex-wrap gap-2">

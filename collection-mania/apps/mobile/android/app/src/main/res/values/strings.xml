@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">收集狂 Collection Mania</string>
+    <string name="title_activity_main">收集狂 Collection Mania</string>
+    <string name="package_name">app.collectionmania.collectbox</string>
+    <string name="custom_url_scheme">app.collectionmania.collectbox</string>
+</resources>

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { createTranslator } from "@collection-mania/i18n";
+import { isCapacitorNativePlatform } from "@/lib/backup-export-adapter";
 import { getClientRuntime } from "@/lib/runtime";
 import { useUiStore } from "@/lib/ui-store";
 import { EntriesView } from "./EntriesView";
@@ -24,6 +25,19 @@ export function CollectionManiaApp() {
   const showToast = useUiStore((s) => s.showToast);
 
   const tr = createTranslator(locale);
+
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      !("serviceWorker" in navigator) ||
+      isCapacitorNativePlatform()
+    ) {
+      return;
+    }
+    void navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Service Worker registration failure must never block Local-First app startup
+    });
+  }, []);
 
   useEffect(() => {
     let active = true;

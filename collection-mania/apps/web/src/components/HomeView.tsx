@@ -12,11 +12,7 @@ import {
 } from "@collection-mania/catalog";
 import { createTranslator } from "@collection-mania/i18n";
 import type { CollectionProgress } from "@collection-mania/usecases";
-import {
-  formatBackupError,
-  getClientRuntime,
-  triggerDownload
-} from "@/lib/runtime";
+import { formatBackupError, getClientRuntime } from "@/lib/runtime";
 import { useUiStore } from "@/lib/ui-store";
 import { BackupReminderBanner } from "./BackupReminderBanner";
 import { ThumbnailImg } from "./ThumbnailImg";
@@ -137,7 +133,11 @@ export function HomeView() {
     try {
       const runtime = await getClientRuntime();
       const result = await runtime.backupService.exportCollectbox();
-      triggerDownload(result.blob, result.fileName);
+      await runtime.backupExportAdapter.exportFile({
+        blob: result.blob,
+        bytes: result.bytes,
+        fileName: result.fileName
+      });
       bumpRevision();
       showToast({
         kind: "success",

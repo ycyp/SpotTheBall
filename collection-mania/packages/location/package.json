@@ -15,5 +15,8 @@
     "build": "tsc -b",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@capacitor/geolocation": "^7.1.0"
   }
 }

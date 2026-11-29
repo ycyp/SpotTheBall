@@ -12,6 +12,7 @@ import {
 } from "@collection-mania/database";
 import type { MessageKey } from "@collection-mania/i18n";
 import {
+  CapacitorGeolocationProvider,
   LocationError,
   WebGeolocationProvider,
   type LocationProvider
@@ -22,6 +23,12 @@ import {
   type MediaService
 } from "@collection-mania/media";
 import { createUseCases, type UseCases } from "@collection-mania/usecases";
+import {
+  createBackupFileExportAdapter,
+  isCapacitorNativePlatform,
+  triggerBrowserDownload,
+  type BackupFileExportAdapter
+} from "./backup-export-adapter";
 
 export interface ClientRuntime {
   repos: DexieRepositories;
@@ -30,6 +37,8 @@ export interface ClientRuntime {
   locationProvider: LocationProvider;
   useCases: UseCases;
   backupService: BackupService;
+  backupExportAdapter: BackupFileExportAdapter;
+  isNativePlatform: boolean;
   persistentStorageGranted: boolean | null;
 }
 
@@ -37,7 +46,7 @@ let runtimePromise: Promise<ClientRuntime> | null = null;
 
 /**
  * Lazily initializes the client-only Local-First runtime
- * (IndexedDB + Dexie + BlobStore + WebGeolocationProvider).
+ * (IndexedDB + Dexie + BlobStore + platform-appropriate Geolocation & Backup Export adapters).
  * Never invoked during static export prerender.
  */
 export function getClientRuntime(): Promise<ClientRuntime> {
@@ -52,15 +61,21 @@ export function getClientRuntime(): Promise<ClientRuntime> {
       const repos = createDexieRepositories();
       await repos.initialize();
 
+      const isNativePlatform = isCapacitorNativePlatform();
       const blobStore = new IndexedDbBlobStore();
       const mediaService = createMediaService({ repos, blobStore });
-      const locationProvider = new WebGeolocationProvider();
+      const locationProvider: LocationProvider = isNativePlatform
+        ? new CapacitorGeolocationProvider()
+        : new WebGeolocationProvider();
       const useCases = createUseCases({
         repos,
         mediaService,
         locationProvider
       });
       const backupService = createBackupService({ repos, blobStore });
+      const backupExportAdapter = createBackupFileExportAdapter({
+        isNative: isNativePlatform
+      });
 
       let persistentStorageGranted: boolean | null = null;
       try {
@@ -78,6 +93,8 @@ export function getClientRuntime(): Promise<ClientRuntime> {
         locationProvider,
         useCases,
         backupService,
+        backupExportAdapter,
+        isNativePlatform,
         persistentStorageGranted
       };
     })();
@@ -87,14 +104,7 @@ export function getClientRuntime(): Promise<ClientRuntime> {
 }
 
 export function triggerDownload(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  triggerBrowserDownload(blob, fileName);
 }
 
 export function formatBackupError(

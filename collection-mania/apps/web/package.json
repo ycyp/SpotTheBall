@@ -9,6 +9,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@capacitor/core": "^7.4.0",
+    "@capacitor/filesystem": "^7.1.0",
+    "@capacitor/share": "^7.0.0",
     "@collection-mania/backup": "workspace:*",
     "@collection-mania/catalog": "workspace:*",
     "@collection-mania/core": "workspace:*",

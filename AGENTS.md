@@ -92,7 +92,7 @@ Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並�
 
 ## Phase 3 後續（縮圖 → 備份提醒 → Capacitor）
 
-合併匯入已在 `main`（`19b319e`）。原圖＋縮圖、`.collectbox` 的 `media/thumbnails/`、備份提醒、列表縮圖 UI 已實作，**不要破壞 Phase 1／2／合併規則，也不要 bump `schemaVersion`**。
+合併匯入已在 `main`（`19b319e`）。原圖＋縮圖、`.collectbox` 的 `media/thumbnails/`、備份提醒、列表縮圖 UI、PWA＋Capacitor 殼已實作，**不要破壞 Phase 1／2／合併規則，也不要 bump `schemaVersion`**。
 
 已完成（維持這些約束）：
 
@@ -110,10 +110,17 @@ Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並�
 - 詳情相簿與 `.collectbox` 匯出仍用原圖
 - 沒有 `coverMediaId` 的清單卡維持純文字；不要自動寫封面
 - 縮圖載不到就空白，禁止列表改呼叫 `getPhotoBlob`
+- Phase 3 App／PWA 仍用 Dexie + IndexedDB（Capacitor WebView 內）；跨平台契約是 Domain + `.collectbox`
+- PWA：`manifest.webmanifest`、靜態殼 Service Worker（HTML network-first）；禁止 SW cache IndexedDB／照片／`.collectbox`；native 不註冊 SW
+- `apps/mobile` Capacitor 包 `apps/web/out`；`pnpm cap:sync`；Android／iOS 專案已產生；Windows 上不要求 `xcodebuild`
+- 備份匯出：Web `<a download>`；native Filesystem + Share。`packages/backup`／`packages/core` 零 Capacitor import
+- `CapacitorGeolocationProvider` 實作 `LocationProvider`；`types.ts`／`web-geolocation.ts` 零 Capacitor import
+- 兩個隔離 Dexie 實例雙向 `.collectbox` 還原（含照片／縮圖）；`schemaVersion` 維持 1
 
-還剩：
+還剩（之後有 Mac／真機再做，不是本層）：
 
-- Capacitor／iOS／Android／PWA 跨平台互還原
+- 原生 SQLite Adapter（禁止 SQLite WASM）
+- App Store／Play 上架與真機 E2E
 
 不要做：分享後端、成就、SQLite WASM、多裝置同步、改產品定義、衝突持久化新表、自動設 collection cover、時間軸／地圖縮圖
 
