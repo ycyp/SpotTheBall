@@ -152,6 +152,11 @@ export const zhHantMessages = {
   "backup.errorChecksum": "拒絕還原：備份檔 SHA-256 校驗失敗，檔案可能已損毀或遭修改。",
   "backup.errorIntegrity": "拒絕還原：備份檔資料關聯或狀態完整性檢查未通過（{detail}）。",
   "backup.errorMergeConflicts": "合併尚未套用：尚有未解決的衝突列，請逐筆選擇採用本機或備份後再套用。",
+  "backup.reminderTitle": "建議定期匯出本機備份",
+  "backup.reminderNever": "目前已有 {entries} 筆收藏項目、{media} 張照片，尚未匯出過 .collectbox 備份。瀏覽器本機儲存可能受空間清理影響，建議立即備份。",
+  "backup.reminderStale": "距離上次備份（{lastBackupAt}）已超過 {days} 天（目前有 {entries} 筆收藏項目、{media} 張照片），建議匯出最新的 .collectbox 備份。",
+  "backup.reminderAction": "立即匯出 .collectbox",
+  "backup.reminderDismiss": "稍後再說",
 
   // Settings View
   "settings.title": "設定與備份",
@@ -162,6 +167,8 @@ export const zhHantMessages = {
   "settings.defaultAccuracy": "全域預設定位精度門檻：{meters} 公尺",
   "settings.storageSection": "本機儲存與備份",
   "settings.storageEngine": "儲存引擎：Web IndexedDB + Dexie（schemaVersion {version}，無雲端、無帳號）",
+  "settings.lastBackupNever": "上次備份：尚未備份",
+  "settings.lastBackupAt": "上次備份：{value}",
   "settings.aboutSection": "關於與範本來源授權",
   "settings.aboutDesc": "收集狂 Collection Mania（Phase 1 Local-First MVP）。收藏資料預設私人，完全離線運作。",
   "settings.noTemplates": "尚未匯入任何範本。",

@@ -11,13 +11,18 @@ import {
   validateDatabaseSnapshot,
   type DatabaseSnapshot
 } from "@collection-mania/database";
-import { computeSha256, toUint8Array } from "@collection-mania/media";
+import {
+  buildThumbnailStorageKey,
+  computeSha256,
+  toUint8Array
+} from "@collection-mania/media";
 import {
   BackupError,
   COLLECTBOX_CHECKSUMS_PATH,
   COLLECTBOX_MANIFEST_PATH,
   COLLECTBOX_ORIGINALS_PREFIX,
   COLLECTBOX_TABLE_PATHS,
+  COLLECTBOX_THUMBNAILS_PREFIX,
   type BackupServiceDeps,
   type ChecksumsFile,
   type ExportCollectboxOptions,
@@ -48,6 +53,7 @@ export async function exportCollectbox(
   const appVersion = options.appVersion ?? "0.1.0";
   const deviceId = options.deviceId ?? createId();
   const includesOriginals = options.includesOriginals ?? true;
+  const includesThumbnailsOption = options.includesThumbnails ?? true;
   const includesDeleted = options.includesDeleted ?? true;
   const recordHistory = options.recordHistory ?? true;
   const fileName = options.fileName ?? buildDefaultFileName(now);
@@ -59,6 +65,7 @@ export async function exportCollectbox(
   });
 
   const mediaBlobs = new Map<string, Uint8Array>();
+  const thumbnailBlobs = new Map<string, Uint8Array>();
   const availableStorageKeys = new Set<string>();
 
   if (includesOriginals) {
@@ -91,6 +98,26 @@ export async function exportCollectbox(
     }
   }
 
+  if (includesThumbnailsOption) {
+    for (const media of snapshot.media) {
+      const storageKey = storageKeySchema.parse(media.storageKey);
+      // When includesOriginals is true, never export an orphan thumbnail without its original
+      if (includesOriginals && !mediaBlobs.has(storageKey)) {
+        continue;
+      }
+      const thumbnailKey = buildThumbnailStorageKey(storageKey);
+      const thumbBlob = await blobStore.get(thumbnailKey);
+      if (!thumbBlob) {
+        // Missing thumbnails are rebuildable and must never fail backup export
+        continue;
+      }
+      thumbnailBlobs.set(storageKey, await toUint8Array(thumbBlob));
+    }
+  }
+
+  const includesThumbnails =
+    includesThumbnailsOption && thumbnailBlobs.size > 0;
+
   const preExportReport = validateDatabaseSnapshot(
     snapshot,
     includesOriginals ? { availableStorageKeys } : undefined
@@ -112,7 +139,7 @@ export async function exportCollectbox(
     createdAt: now,
     deviceId,
     includesOriginals,
-    includesThumbnails: false,
+    includesThumbnails,
     includesDeleted,
     counts: {
       collections: snapshot.collections.length,
@@ -136,6 +163,9 @@ export async function exportCollectbox(
 
   for (const [storageKey, bytes] of mediaBlobs.entries()) {
     archiveEntries.set(`${COLLECTBOX_ORIGINALS_PREFIX}${storageKey}`, bytes);
+  }
+  for (const [storageKey, bytes] of thumbnailBlobs.entries()) {
+    archiveEntries.set(`${COLLECTBOX_THUMBNAILS_PREFIX}${storageKey}`, bytes);
   }
 
   const checksumFiles: Record<string, string> = {};

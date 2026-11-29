@@ -51,6 +51,8 @@ interface UiState {
   searchQuery: string;
   toast: ToastMessage | null;
   pendingImport: PendingImportState | null;
+  /** Session-only UI flag for "稍後再說" on backup reminder banner (never persisted to DB). */
+  backupReminderDismissed: boolean;
   revision: number;
 
   goHome: () => void;
@@ -69,6 +71,7 @@ interface UiState {
   setSearchQuery: (query: string) => void;
   showToast: (toast: ToastMessage | null) => void;
   setPendingImport: (pending: PendingImportState | null) => void;
+  dismissBackupReminder: () => void;
   bumpRevision: () => void;
 }
 
@@ -88,6 +91,7 @@ export const useUiStore = create<UiState>((set) => ({
   searchQuery: "",
   toast: null,
   pendingImport: null,
+  backupReminderDismissed: false,
   revision: 0,
 
   goHome: () =>
@@ -150,5 +154,6 @@ export const useUiStore = create<UiState>((set) => ({
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   showToast: (toast) => set({ toast }),
   setPendingImport: (pendingImport) => set({ pendingImport }),
+  dismissBackupReminder: () => set({ backupReminderDismissed: true }),
   bumpRevision: () => set((state) => ({ revision: state.revision + 1 }))
 }));

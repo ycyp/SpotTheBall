@@ -1,5 +1,6 @@
 import {
   createId,
+  isUuidV7,
   storageKeySchema,
   type ISODateTime,
   type Media,
@@ -10,8 +11,11 @@ import type { Repositories } from "@collection-mania/database";
 import type { BlobStore } from "./blob-store.js";
 import { computeSha256, toUint8Array, type BinaryInput } from "./hash.js";
 import {
+  BrowserCanvasPhotoCompressor,
+  DEFAULT_THUMBNAIL_OPTIONS,
   assertPhase1Photo,
   buildPhotoStorageKey,
+  buildThumbnailStorageKey,
   type PhotoCompressionOptions,
   type PhotoCompressor
 } from "./photo.js";
@@ -34,14 +38,16 @@ export interface SavePhotoInput {
   /** Whether to run configured PhotoCompressor before storing (default: true if compressor is provided). */
   compress?: boolean;
   compressionOptions?: Partial<PhotoCompressionOptions>;
+  /** Optional per-call thumbnail compression overrides (default: 400px, JPEG 0.7). */
+  thumbnailOptions?: Partial<PhotoCompressionOptions>;
   now?: ISODateTime;
 }
 
 export interface DeleteMediaOptions {
   deletedAt?: ISODateTime;
   /**
-   * Whether to remove the binary blob from BlobStore after media row is
-   * safely soft-deleted with 0 active references. Defaults to true.
+   * Whether to remove the original and thumbnail binary blobs from BlobStore
+   * after media row is safely soft-deleted with 0 active references. Defaults to true.
    */
   purgeBlob?: boolean;
 }
@@ -61,10 +67,24 @@ export interface MediaIntegrityResult {
   reason?: "media_not_found" | "blob_missing" | "sha256_mismatch";
 }
 
+export interface ThumbnailBlobResult {
+  media?: Media;
+  storageKey: string;
+  thumbnailKey: string;
+  blob: Blob;
+  rebuilt: boolean;
+}
+
 export interface MediaServiceDeps {
   repos: Pick<Repositories, "media">;
   blobStore: BlobStore;
   compressor?: PhotoCompressor;
+  /**
+   * Optional dedicated thumbnail generator (defaults to `compressor`, or browser Canvas
+   * compressor when available, with passthrough fallback in headless environments).
+   */
+  thumbnailer?: PhotoCompressor;
+  thumbnailOptions?: Partial<PhotoCompressionOptions>;
 }
 
 export interface MediaService {
@@ -72,10 +92,20 @@ export interface MediaService {
   getPhotoBlob(
     mediaId: UUID
   ): Promise<{ media: Media; blob: Blob } | undefined>;
+  /**
+   * Retrieves the thumbnail blob (`thumbnails/{storageKey}`) by `mediaId` or original `storageKey`.
+   * - If the authoritative original is missing, returns `undefined` (NEVER serves a stale thumbnail
+   *   or substitutes a thumbnail for a missing original).
+   * - If the thumbnail is missing while the original exists, rebuilds and persists the thumbnail.
+   */
+  getThumbnailBlob(
+    mediaIdOrStorageKey: string,
+    options?: Partial<PhotoCompressionOptions>
+  ): Promise<ThumbnailBlobResult | undefined>;
   verifyIntegrity(mediaId: UUID): Promise<MediaIntegrityResult>;
   /**
    * Safely soft-deletes a Media record via database `softDeleteIfUnreferenced`
-   * and ONLY deletes the binary blob from BlobStore if remainingRefs === 0.
+   * and ONLY deletes the original & thumbnail blobs from BlobStore if remainingRefs === 0.
    * Never touches BlobStore while referenced by entry_media, visit_media, or collection cover.
    */
   deleteIfUnreferenced(
@@ -85,7 +115,64 @@ export interface MediaService {
 }
 
 export function createMediaService(deps: MediaServiceDeps): MediaService {
-  const { repos, blobStore, compressor } = deps;
+  const { repos, blobStore, compressor, thumbnailer, thumbnailOptions } = deps;
+
+  async function generateThumbnailBlob(
+    originalBlob: Blob,
+    overrideOptions?: Partial<PhotoCompressionOptions>
+  ): Promise<{ bytes: Uint8Array; mimeType: string; blob: Blob }> {
+    const mergedOptions: PhotoCompressionOptions = {
+      ...DEFAULT_THUMBNAIL_OPTIONS,
+      ...thumbnailOptions,
+      ...overrideOptions
+    };
+
+    const explicitGenerator = thumbnailer ?? compressor;
+    if (explicitGenerator) {
+      const compressed = await explicitGenerator.compress(
+        originalBlob,
+        mergedOptions
+      );
+      const bytes = await toUint8Array(compressed.blob);
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      return {
+        bytes: copy,
+        mimeType: compressed.mimeType,
+        blob: new Blob([copy], { type: compressed.mimeType })
+      };
+    }
+
+    if (typeof globalThis.createImageBitmap === "function") {
+      try {
+        const browserCompressor = new BrowserCanvasPhotoCompressor();
+        const compressed = await browserCompressor.compress(
+          originalBlob,
+          mergedOptions
+        );
+        const bytes = await toUint8Array(compressed.blob);
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        return {
+          bytes: copy,
+          mimeType: compressed.mimeType,
+          blob: new Blob([copy], { type: compressed.mimeType })
+        };
+      } catch {
+        // Fallback cleanly if browser Canvas cannot decode non-image test bytes
+      }
+    }
+
+    const fallbackBytes = await toUint8Array(originalBlob);
+    const copy = new Uint8Array(fallbackBytes.byteLength);
+    copy.set(fallbackBytes);
+    const mimeType = originalBlob.type || "image/jpeg";
+    return {
+      bytes: copy,
+      mimeType,
+      blob: new Blob([copy], { type: mimeType })
+    };
+  }
 
   return {
     async savePhoto(input: SavePhotoInput): Promise<Media> {
@@ -120,11 +207,13 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
       const storageKey = input.storageKey
         ? storageKeySchema.parse(input.storageKey)
         : buildPhotoStorageKey(id, finalMimeType);
+      const thumbnailKey = buildThumbnailStorageKey(storageKey);
 
       const finalBytes = await toUint8Array(finalBlob);
       const sha256 = await computeSha256(finalBytes);
       const now = input.now ?? new Date().toISOString();
 
+      // Media row strictly describes the authoritative original (no thumbnailPath / extra columns)
       const media: Media = {
         id,
         kind: "photo",
@@ -151,13 +240,25 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
 
       await blobStore.put(storageKey, finalBytes, finalMimeType);
 
+      let created: Media;
       try {
-        return await repos.media.create(media);
+        created = await repos.media.create(media);
       } catch (error) {
         // Avoid leaking an orphan blob if DB insert failed
         await blobStore.delete(storageKey);
         throw error;
       }
+
+      // Generate and store relative thumbnail after original + media row succeed
+      const originalCopy = new Uint8Array(finalBytes.byteLength);
+      originalCopy.set(finalBytes);
+      const thumb = await generateThumbnailBlob(
+        new Blob([originalCopy], { type: finalMimeType }),
+        input.thumbnailOptions
+      );
+      await blobStore.put(thumbnailKey, thumb.bytes, thumb.mimeType);
+
+      return created;
     },
 
     async getPhotoBlob(
@@ -167,11 +268,66 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
       if (!media) {
         return undefined;
       }
+      // Strictly reads authoritative original key; NEVER falls back to thumbnail
       const blob = await blobStore.get(media.storageKey);
       if (!blob) {
         return undefined;
       }
       return { media, blob };
+    },
+
+    async getThumbnailBlob(
+      mediaIdOrStorageKey: string,
+      options?: Partial<PhotoCompressionOptions>
+    ): Promise<ThumbnailBlobResult | undefined> {
+      let media: Media | undefined;
+      let originalStorageKey: string;
+
+      if (isUuidV7(mediaIdOrStorageKey)) {
+        media = await repos.media.getById(mediaIdOrStorageKey);
+        if (!media) {
+          return undefined;
+        }
+        originalStorageKey = storageKeySchema.parse(media.storageKey);
+      } else {
+        originalStorageKey = storageKeySchema.parse(mediaIdOrStorageKey);
+        media = await repos.media.getByStorageKey(originalStorageKey);
+      }
+
+      const thumbnailKey = buildThumbnailStorageKey(originalStorageKey);
+
+      // Authoritative original MUST exist; never serve orphan thumbnail when original is gone
+      const hasOriginal = await blobStore.has(originalStorageKey);
+      if (!hasOriginal) {
+        return undefined;
+      }
+
+      const cached = await blobStore.get(thumbnailKey);
+      if (cached) {
+        return {
+          ...(media !== undefined ? { media } : {}),
+          storageKey: originalStorageKey,
+          thumbnailKey,
+          blob: cached,
+          rebuilt: false
+        };
+      }
+
+      const originalBlob = await blobStore.get(originalStorageKey);
+      if (!originalBlob) {
+        return undefined;
+      }
+
+      const rebuilt = await generateThumbnailBlob(originalBlob, options);
+      await blobStore.put(thumbnailKey, rebuilt.bytes, rebuilt.mimeType);
+
+      return {
+        ...(media !== undefined ? { media } : {}),
+        storageKey: originalStorageKey,
+        thumbnailKey,
+        blob: rebuilt.blob,
+        rebuilt: true
+      };
     },
 
     async verifyIntegrity(mediaId: UUID): Promise<MediaIntegrityResult> {
@@ -234,6 +390,8 @@ export function createMediaService(deps: MediaServiceDeps): MediaService {
       const shouldPurgeBlob = options.purgeBlob ?? true;
       if (shouldPurgeBlob && existing) {
         blobDeleted = await blobStore.delete(existing.storageKey);
+        const thumbnailKey = buildThumbnailStorageKey(existing.storageKey);
+        await blobStore.delete(thumbnailKey);
       }
 
       return {

@@ -12,13 +12,18 @@ import {
   validateDatabaseSnapshot,
   type DatabaseSnapshot
 } from "@collection-mania/database";
-import type { BinaryInput } from "@collection-mania/media";
+import {
+  buildThumbnailStorageKey,
+  isThumbnailStorageKey,
+  type BinaryInput
+} from "@collection-mania/media";
 import { inspectCollectbox } from "./import.js";
 import {
   BackupError,
   COLLECTBOX_TABLE_PATHS,
   type BackupServiceDeps,
   type ExtractedBlobAsset,
+  type ExtractedThumbnailAsset,
   type MergeCollectboxOptions,
   type MergeCollectboxPreviewResult,
   type MergeCollectboxResult,
@@ -239,12 +244,17 @@ export async function importCollectboxMerge(
     ...mediaResult.inserted,
     ...mediaResult.takenIncoming
   ];
+  const takenIncomingMediaIds = new Set(
+    mediaResult.takenIncoming.map((m) => m.id)
+  );
 
   const blobsToWrite: ExtractedBlobAsset[] = [];
+  const thumbnailsToWrite: ExtractedThumbnailAsset[] = [];
+  const staleThumbnailKeysToDelete: string[] = [];
   for (const media of incomingMediaToWrite) {
     const storageKey = storageKeySchema.parse(media.storageKey);
 
-    // Never overwrite a blob owned by a kept / local-chosen media row
+    // Never overwrite a blob or thumbnail owned by a kept / local-chosen media row
     if (keptStorageKeys.has(storageKey)) {
       throw new BackupError(
         "INTEGRITY_FAILED",
@@ -274,12 +284,23 @@ export async function importCollectboxMerge(
       ...asset,
       mimeType: media.mimeType
     });
+
+    const thumbAsset = preview.inspected.thumbnails.get(storageKey);
+    if (thumbAsset) {
+      thumbnailsToWrite.push(thumbAsset);
+    } else if (takenIncomingMediaIds.has(media.id)) {
+      // Original was replaced by incoming without a backup thumbnail -> clear stale local thumbnail
+      // so `getThumbnailBlob` cleanly rebuilds from the new incoming original on demand.
+      staleThumbnailKeysToDelete.push(buildThumbnailStorageKey(storageKey));
+    }
   }
 
   // Validate full merged snapshot integrity BEFORE writing anything to DB or BlobStore
-  const existingBlobKeys = await blobStore.listKeys();
+  const existingOriginalKeys = (await blobStore.listKeys()).filter(
+    (key) => !isThumbnailStorageKey(key)
+  );
   const projectedStorageKeys = new Set<string>([
-    ...existingBlobKeys,
+    ...existingOriginalKeys,
     ...blobsToWrite.map((b) => b.storageKey)
   ]);
 
@@ -305,9 +326,17 @@ export async function importCollectboxMerge(
   for (const asset of blobsToWrite) {
     await blobStore.put(asset.storageKey, asset.bytes, asset.mimeType);
   }
+  for (const thumb of thumbnailsToWrite) {
+    await blobStore.put(thumb.thumbnailKey, thumb.bytes, thumb.mimeType);
+  }
+  for (const staleThumbKey of staleThumbnailKeysToDelete) {
+    await blobStore.delete(staleThumbKey);
+  }
 
   // Post-merge integrity check & derived isVisited reconcile (never writes status="visited")
-  const postAvailableKeys = new Set(await blobStore.listKeys());
+  const postAvailableKeys = new Set(
+    (await blobStore.listKeys()).filter((key) => !isThumbnailStorageKey(key))
+  );
   const postIntegrity = await repos.checkIntegrity(
     preview.manifest.includesOriginals
       ? { availableStorageKeys: postAvailableKeys }
@@ -340,6 +369,7 @@ export async function importCollectboxMerge(
     merge: resolvedMerge,
     integrity: postIntegrity,
     writtenBlobCount: blobsToWrite.length,
+    writtenThumbnailCount: thumbnailsToWrite.length,
     resolvedConflictCount
   };
 }

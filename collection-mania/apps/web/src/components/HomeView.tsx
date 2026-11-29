@@ -18,6 +18,7 @@ import {
   triggerDownload
 } from "@/lib/runtime";
 import { useUiStore } from "@/lib/ui-store";
+import { BackupReminderBanner } from "./BackupReminderBanner";
 
 type CompletionPreset = "both" | "visited" | "collected";
 
@@ -136,6 +137,7 @@ export function HomeView() {
       const runtime = await getClientRuntime();
       const result = await runtime.backupService.exportCollectbox();
       triggerDownload(result.blob, result.fileName);
+      bumpRevision();
       showToast({
         kind: "success",
         text: tr("backup.exportSuccess", { fileName: result.fileName })
@@ -198,6 +200,8 @@ export function HomeView() {
 
   return (
     <div className="space-y-6" data-testid="home-view">
+      <BackupReminderBanner onExport={handleExportBackup} busy={busy} />
+
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">

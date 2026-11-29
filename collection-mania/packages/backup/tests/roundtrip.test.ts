@@ -10,6 +10,7 @@ import {
 import { createDexieRepositories } from "@collection-mania/database";
 import {
   IndexedDbBlobStore,
+  buildThumbnailStorageKey,
   computeSha256,
   createMediaService,
   toUint8Array
@@ -19,6 +20,7 @@ import {
   COLLECTBOX_CHECKSUMS_PATH,
   COLLECTBOX_MANIFEST_PATH,
   COLLECTBOX_ORIGINALS_PREFIX,
+  COLLECTBOX_THUMBNAILS_PREFIX,
   createBackupService
 } from "../src/index.js";
 
@@ -197,7 +199,7 @@ describe(".collectbox export & full-replace restore round-trip (Acceptance #6)",
         createdAt: "2026-11-27T01:00:00.000Z",
         deviceId,
         includesOriginals: true,
-        includesThumbnails: false,
+        includesThumbnails: true,
         includesDeleted: true,
         counts: {
           collections: 1,
@@ -226,6 +228,12 @@ describe(".collectbox export & full-replace restore round-trip (Acceptance #6)",
       ).not.toBeNull();
       expect(
         zip.file(`${COLLECTBOX_ORIGINALS_PREFIX}${visitPhoto.media.storageKey}`)
+      ).not.toBeNull();
+      expect(
+        zip.file(`${COLLECTBOX_THUMBNAILS_PREFIX}${entryPhoto.media.storageKey}`)
+      ).not.toBeNull();
+      expect(
+        zip.file(`${COLLECTBOX_THUMBNAILS_PREFIX}${visitPhoto.media.storageKey}`)
       ).not.toBeNull();
 
       // 3. Seed target with unrelated stale data + blob to verify full replace clears it cleanly
@@ -267,7 +275,18 @@ describe(".collectbox export & full-replace restore round-trip (Acceptance #6)",
 
       expect(imported.manifest).toEqual(exported.manifest);
       expect(imported.restoredBlobCount).toBe(2);
+      expect(imported.restoredThumbnailCount).toBe(2);
       expect(imported.integrity.ok).toBe(true);
+      expect(
+        await target.blobStore.has(
+          buildThumbnailStorageKey(entryPhoto.media.storageKey)
+        )
+      ).toBe(true);
+      expect(
+        await target.blobStore.has(
+          buildThumbnailStorageKey(visitPhoto.media.storageKey)
+        )
+      ).toBe(true);
       expect(imported.integrity.derivedVisitedByEntryId[collectedEntry.id]).toBe(
         true
       );

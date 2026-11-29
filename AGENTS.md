@@ -78,7 +78,7 @@ Phase 2 驗收至少：
 
 ## Phase 3 範圍（規格 v1.2 §11.2、§13）
 
-Phase 2 已通過並在 `main`（`6ede213`）。現在做備份進階，**不要破壞 Phase 1／2 規則**。
+Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並在 `main`（`19b319e`）。**不要破壞 Phase 1／2／合併規則**。
 
 本輪先做合併匯入的 Domain 規則，再依序 backup → UI。一天一層。
 
@@ -88,7 +88,31 @@ Phase 2 已通過並在 `main`（`6ede213`）。現在做備份進階，**不要
 - `importCollectboxReplace` 整份還原必須繼續可用（覆蓋前警告）
 - 合併後 reconcile：掃 Visit 重算 `isVisited`，禁止寫回 `status="visited"`
 - Schema：維持 `schemaVersion=1`；可加 migration runner（v1 no-op），未新增表前不要 bump
-- 本層不要做：縮圖管線、備份提醒 UI、Capacitor／iOS／Android、衝突持久化新表
+- 合併四層不要做、留給後續切片：縮圖管線、備份提醒 UI、Capacitor／iOS／Android、衝突持久化新表
+
+## Phase 3 後續（縮圖 → 備份提醒 → Capacitor）
+
+合併匯入已在 `main`（`19b319e`）。原圖＋縮圖、`.collectbox` 的 `media/thumbnails/`、備份提醒已實作，**不要破壞 Phase 1／2／合併規則，也不要 bump `schemaVersion`**。
+
+已完成（維持這些約束）：
+
+- 縮圖存在 BlobStore，鍵為相對路徑 `thumbnails/{originalStorageKey}`，走既有 `storageKeySchema`
+- **禁止** Media 列存裝置絕對路徑（`thumbnailPath`／`originalPath`）
+- **禁止** bump `schemaVersion`、加 `thumbnailStorageKey` 欄、加新表
+- 原圖仍是權威；縮圖可缺、可重建；不可只留縮圖當原圖
+- `media.sha256` 仍對原圖；刪最後一個引用時連縮圖一併清
+- 暫定縮圖：最長邊 400、JPEG 0.7
+- `.collectbox` 可選 `media/thumbnails/`；`includesThumbnails` 僅在實際寫入至少一張縮圖時為 true
+- 備份提醒：`shouldRemindBackup`（有 Entry／照片且 `lastBackupAt` 空或超過 7 天）；無資料不提醒
+- 匯出成功寫 `lastBackupAt` 後提醒消失；「稍後再說」僅本次工作階段，重整後若仍符合條件再出現
+- 不 bump schema、不加「永遠不再提醒」旗標表
+
+還剩（先做列表縮圖，Capacitor 更後面）：
+
+- 列表／卡片改用 `getThumbnailBlob`，原圖仍用於詳情與匯出
+- Capacitor／iOS／Android／跨平台互還原
+
+不要做：分享後端、成就、SQLite WASM、多裝置同步、改產品定義、衝突持久化新表
 
 Phase 3 仍禁止：`status="visited"`、Visit 蓋掉 collected／excluded、半徑只放 Place、分享後端、成就、SQLite WASM、多裝置同步、改產品定義。
 

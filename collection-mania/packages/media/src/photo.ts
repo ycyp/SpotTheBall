@@ -43,6 +43,17 @@ export const DEFAULT_PHOTO_COMPRESSION_OPTIONS: Readonly<PhotoCompressionOptions
     stripExif: true
   };
 
+/**
+ * Phase 3 thumbnail provisional defaults per ARCHITECTURE.md §6.
+ */
+export const DEFAULT_THUMBNAIL_OPTIONS: Readonly<PhotoCompressionOptions> = {
+  maxDimension: 400,
+  jpegQuality: 0.7,
+  stripExif: true
+};
+
+export const THUMBNAIL_KEY_PREFIX = "thumbnails/";
+
 export interface CompressedPhotoResult {
   blob: Blob;
   mimeType: AllowedPhotoMimeType;
@@ -100,6 +111,25 @@ export function buildPhotoStorageKey(
   }
   const key = `${mediaId}${ext}`;
   return storageKeySchema.parse(key);
+}
+
+export function isThumbnailStorageKey(storageKey: string): boolean {
+  return storageKey.startsWith(THUMBNAIL_KEY_PREFIX);
+}
+
+/**
+ * Derives the relative BlobStore thumbnail key (`thumbnails/{originalStorageKey}`)
+ * from an original photo's `storageKey` (ARCHITECTURE.md §6).
+ * Validates both input and output via `storageKeySchema` (rejects device absolute paths).
+ */
+export function buildThumbnailStorageKey(originalStorageKey: string): string {
+  const validOriginal = storageKeySchema.parse(originalStorageKey);
+  if (isThumbnailStorageKey(validOriginal)) {
+    throw new Error(
+      `Cannot derive thumbnail storageKey from an existing thumbnail key: '${validOriginal}'`
+    );
+  }
+  return storageKeySchema.parse(`${THUMBNAIL_KEY_PREFIX}${validOriginal}`);
 }
 
 /**

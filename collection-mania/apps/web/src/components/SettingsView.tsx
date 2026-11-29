@@ -14,6 +14,7 @@ import {
   triggerDownload
 } from "@/lib/runtime";
 import { useUiStore } from "@/lib/ui-store";
+import { BackupReminderBanner } from "./BackupReminderBanner";
 
 export function SettingsView() {
   const locale = useUiStore((s) => s.locale);
@@ -21,6 +22,7 @@ export function SettingsView() {
   const setLocale = useUiStore((s) => s.setLocale);
   const showToast = useUiStore((s) => s.showToast);
   const setPendingImport = useUiStore((s) => s.setPendingImport);
+  const bumpRevision = useUiStore((s) => s.bumpRevision);
   const tr = createTranslator(locale);
 
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -104,6 +106,7 @@ export function SettingsView() {
       const runtime = await getClientRuntime();
       const exported = await runtime.backupService.exportCollectbox();
       triggerDownload(exported.blob, exported.fileName);
+      bumpRevision();
       showToast({
         kind: "success",
         text: tr("backup.exportSuccess", { fileName: exported.fileName })
@@ -140,6 +143,8 @@ export function SettingsView() {
       <h1 className="text-2xl font-bold text-slate-900">
         {tr("settings.title")}
       </h1>
+
+      <BackupReminderBanner onExport={handleExport} busy={busy} />
 
       {/* Language Switcher */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -240,6 +245,16 @@ export function SettingsView() {
           {tr("settings.storageEngine", {
             version: settings?.schemaVersion ?? 1
           })}
+        </p>
+        <p
+          data-testid="settings-last-backup-at"
+          className="mt-1 text-xs text-slate-600"
+        >
+          {settings?.lastBackupAt
+            ? tr("settings.lastBackupAt", {
+                value: new Date(settings.lastBackupAt).toLocaleString("zh-TW")
+              })
+            : tr("settings.lastBackupNever")}
         </p>
         <p className="mt-1 text-xs text-slate-500">
           Persistent Storage：

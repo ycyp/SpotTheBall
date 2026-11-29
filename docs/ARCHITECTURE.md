@@ -126,6 +126,15 @@ interface Repositories {
 還原：zip 內 `media/originals/{storageKey}` → BlobStore.put。  
 禁止把 `originalPath: "/var/mobile/..."` 當還原依據。
 
+**縮圖（Phase 3 後續，不 bump schema）**
+
+- 縮圖鍵由 Adapter 從原圖 `storageKey` 衍生：`thumbnails/{storageKey}`，同樣走 `storageKeySchema`
+- 不寫入 Media 表新欄、不存裝置絕對路徑
+- 原圖是權威；`media.sha256` 只對原圖；縮圖可重建
+- 暫定最長邊 400、JPEG 0.7
+- `.collectbox` 可選 `media/thumbnails/`；`includesThumbnails` 僅在 zip 實際含縮圖時為 true
+- 列表改用縮圖、Capacitor 跨平台互還原尚未做
+
 ---
 
 ## 7. `.collectbox` 資料流
@@ -223,6 +232,9 @@ Phase 1／2 已在 `main`。Phase 3 從這裡接：
 2. `packages/backup` `importCollectboxMerge`（先有衝突則拒絕套用；Replace 路徑不回歸）  
 3. 設定頁：合併匯入 vs 整份還原；列出衝突、讓使用者逐筆選 local／incoming  
 4. Schema migration runner（v1 no-op）；未新表前不 bump `schemaVersion`  
-5. 之後才做縮圖、備份提醒、Capacitor 跨平台互還原  
+5. `packages/media` 縮圖（相對鍵、可重建、不 bump schema）— 已完成  
+6. `.collectbox` 可選匯出／匯入 `media/thumbnails/` — 已完成  
+7. 備份提醒：`shouldRemindBackup`（有 Entry／照片且 `lastBackupAt` 空或超過 7 天）；首頁／設定橫幅 — 已完成  
+8. 之後才列表改用縮圖、Capacitor／跨平台互還原  
 
 每一層完成後交 Cursor 對規格做 review，通過再進下一層。

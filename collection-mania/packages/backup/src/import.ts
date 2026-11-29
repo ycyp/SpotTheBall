@@ -13,7 +13,9 @@ import {
   type DatabaseSnapshot
 } from "@collection-mania/database";
 import {
+  buildThumbnailStorageKey,
   computeSha256,
+  isThumbnailStorageKey,
   toUint8Array,
   type BinaryInput
 } from "@collection-mania/media";
@@ -23,9 +25,11 @@ import {
   COLLECTBOX_MANIFEST_PATH,
   COLLECTBOX_ORIGINALS_PREFIX,
   COLLECTBOX_TABLE_PATHS,
+  COLLECTBOX_THUMBNAILS_PREFIX,
   type BackupServiceDeps,
   type ChecksumsFile,
   type ExtractedBlobAsset,
+  type ExtractedThumbnailAsset,
   type ImportCollectboxOptions,
   type ImportCollectboxResult,
   type InspectCollectboxOptions,
@@ -33,6 +37,49 @@ import {
 } from "./types.js";
 
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
+
+function detectThumbnailMimeType(bytes: Uint8Array, fallback?: string): string {
+  if (
+    bytes.byteLength >= 4 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return "image/png";
+  }
+  if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  if (
+    bytes.byteLength >= 4 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38
+  ) {
+    return "image/gif";
+  }
+  if (
+    bytes.byteLength >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  ) {
+    return "image/jpeg";
+  }
+  return fallback ?? "image/jpeg";
+}
 
 function parseJsonBytes<T>(
   bytes: Uint8Array,
@@ -265,41 +312,69 @@ export async function inspectCollectbox(
   }
 
   // 5. Extract original media blobs strictly by storageKey (never originalPath)
+  //    and optional thumbnails separately (NEVER mixed into `blobs` or `availableStorageKeys`,
+  //    and NEVER checked against `media.sha256`).
   const mediaByStorageKey = new Map(
     snapshot.media.map((m) => [m.storageKey, m])
   );
   const blobs = new Map<string, ExtractedBlobAsset>();
+  const thumbnails = new Map<string, ExtractedThumbnailAsset>();
   const availableStorageKeys = new Set<string>();
 
   for (const [path, bytes] of fileBytesMap.entries()) {
-    if (!path.startsWith(COLLECTBOX_ORIGINALS_PREFIX)) {
+    if (path.startsWith(COLLECTBOX_ORIGINALS_PREFIX)) {
+      const storageKey = path.slice(COLLECTBOX_ORIGINALS_PREFIX.length);
+      const parsedKey = storageKeySchema.safeParse(storageKey);
+      if (!parsedKey.success || isThumbnailStorageKey(storageKey)) {
+        throw new BackupError(
+          "INVALID_STORAGE_KEY",
+          `Invalid storageKey '${storageKey}' in archive path '${path}'`
+        );
+      }
+
+      const mediaRow = mediaByStorageKey.get(storageKey);
+      const actualSha256 =
+        checksums.files[path] ?? (await computeSha256(bytes));
+      if (mediaRow && actualSha256 !== mediaRow.sha256.toLowerCase()) {
+        throw new BackupError(
+          "MEDIA_SHA256_MISMATCH",
+          `Media blob SHA-256 mismatch for '${storageKey}' (media.sha256=${mediaRow.sha256}, blob=${actualSha256})`
+        );
+      }
+
+      blobs.set(storageKey, {
+        storageKey,
+        bytes,
+        mimeType: mediaRow?.mimeType ?? "application/octet-stream",
+        sha256: actualSha256
+      });
+      availableStorageKeys.add(storageKey);
       continue;
     }
-    const storageKey = path.slice(COLLECTBOX_ORIGINALS_PREFIX.length);
-    const parsedKey = storageKeySchema.safeParse(storageKey);
-    if (!parsedKey.success) {
-      throw new BackupError(
-        "INVALID_STORAGE_KEY",
-        `Invalid storageKey '${storageKey}' in archive path '${path}'`
-      );
-    }
 
-    const mediaRow = mediaByStorageKey.get(storageKey);
-    const actualSha256 = checksums.files[path] ?? (await computeSha256(bytes));
-    if (mediaRow && actualSha256 !== mediaRow.sha256.toLowerCase()) {
-      throw new BackupError(
-        "MEDIA_SHA256_MISMATCH",
-        `Media blob SHA-256 mismatch for '${storageKey}' (media.sha256=${mediaRow.sha256}, blob=${actualSha256})`
-      );
-    }
+    if (path.startsWith(COLLECTBOX_THUMBNAILS_PREFIX)) {
+      const originalStorageKey = path.slice(COLLECTBOX_THUMBNAILS_PREFIX.length);
+      let thumbnailKey: string;
+      try {
+        thumbnailKey = buildThumbnailStorageKey(originalStorageKey);
+      } catch {
+        throw new BackupError(
+          "INVALID_STORAGE_KEY",
+          `Invalid thumbnail storageKey '${originalStorageKey}' in archive path '${path}'`
+        );
+      }
 
-    blobs.set(storageKey, {
-      storageKey,
-      bytes,
-      mimeType: mediaRow?.mimeType ?? "application/octet-stream",
-      sha256: actualSha256
-    });
-    availableStorageKeys.add(storageKey);
+      const mediaRow = mediaByStorageKey.get(originalStorageKey);
+      const actualSha256 =
+        checksums.files[path] ?? (await computeSha256(bytes));
+      thumbnails.set(originalStorageKey, {
+        originalStorageKey,
+        thumbnailKey,
+        bytes,
+        mimeType: detectThumbnailMimeType(bytes, mediaRow?.mimeType),
+        sha256: actualSha256
+      });
+    }
   }
 
   // 6. Validate full relational & domain integrity (FKs, status != "visited", appSettings=1, blobs)
@@ -321,6 +396,7 @@ export async function inspectCollectbox(
     checksums,
     snapshot,
     blobs,
+    thumbnails,
     integrity
   };
 }
@@ -329,7 +405,8 @@ export async function inspectCollectbox(
  * Phase 1 full-replace restore (no merge; merge is Phase 3):
  * - Verifies archive completely BEFORE touching local DB or BlobStore.
  * - Replaces all DB rows atomically via `repos.replaceAllData`.
- * - Replaces BlobStore originals strictly by `storageKey` (never `originalPath`).
+ * - Replaces BlobStore originals strictly by `storageKey` (never `originalPath`),
+ *   then restores optional thumbnails into `thumbnails/{storageKey}`.
  * - Runs post-restore `repos.checkIntegrity` (reconciles `derivedVisitedByEntryId` without mutating `Entry.status`).
  *
  * Caller (UI layer) is responsible for warning the user before invoking full replace.
@@ -352,14 +429,27 @@ export async function importCollectboxReplace(
   // Atomic DB full replace (validates every row via Zod inside DexieRepositories)
   await repos.replaceAllData(inspected.snapshot);
 
-  // Replace BlobStore originals strictly by storageKey
+  // Replace BlobStore: restore authoritative originals first, then optional thumbnails
   await blobStore.clear();
   for (const asset of inspected.blobs.values()) {
     await blobStore.put(asset.storageKey, asset.bytes, asset.mimeType);
   }
+  let restoredThumbnailCount = 0;
+  for (const thumb of inspected.thumbnails.values()) {
+    if (
+      inspected.manifest.includesOriginals &&
+      !inspected.blobs.has(thumb.originalStorageKey)
+    ) {
+      continue;
+    }
+    await blobStore.put(thumb.thumbnailKey, thumb.bytes, thumb.mimeType);
+    restoredThumbnailCount += 1;
+  }
 
   // Post-restore integrity & reconcile check (derivedVisitedByEntryId never written back to Entry.status)
-  const availableStorageKeys = new Set(await blobStore.listKeys());
+  const availableStorageKeys = new Set(
+    (await blobStore.listKeys()).filter((key) => !isThumbnailStorageKey(key))
+  );
   const postRestoreIntegrity = await repos.checkIntegrity(
     inspected.manifest.includesOriginals ? { availableStorageKeys } : undefined
   );
@@ -390,6 +480,7 @@ export async function importCollectboxReplace(
   return {
     manifest: inspected.manifest,
     integrity: postRestoreIntegrity,
-    restoredBlobCount: inspected.blobs.size
+    restoredBlobCount: inspected.blobs.size,
+    restoredThumbnailCount
   };
 }

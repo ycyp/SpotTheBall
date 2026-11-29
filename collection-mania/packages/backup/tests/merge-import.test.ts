@@ -5,6 +5,7 @@ import { createId } from "@collection-mania/core";
 import { createDexieRepositories } from "@collection-mania/database";
 import {
   IndexedDbBlobStore,
+  buildThumbnailStorageKey,
   computeSha256,
   createMediaService,
   toUint8Array
@@ -152,15 +153,31 @@ describe("Phase 3 Merge Import (importCollectboxMergePreview & importCollectboxM
       );
 
       expect(clearSpy).not.toHaveBeenCalled();
-      // Only incoming photo blob written; local photo blob never overwritten
-      expect(putSpy).toHaveBeenCalledTimes(1);
+      // Only incoming photo original + thumbnail written; local photo original/thumbnail never overwritten
+      expect(putSpy).toHaveBeenCalledTimes(2);
       expect(putSpy).toHaveBeenCalledWith(
         remotePhoto.media.storageKey,
         expect.any(Uint8Array),
         "image/jpeg"
       );
+      expect(putSpy).toHaveBeenCalledWith(
+        buildThumbnailStorageKey(remotePhoto.media.storageKey),
+        expect.any(Uint8Array),
+        "image/jpeg"
+      );
+      expect(putSpy).not.toHaveBeenCalledWith(
+        localPhoto.media.storageKey,
+        expect.anything(),
+        expect.anything()
+      );
+      expect(putSpy).not.toHaveBeenCalledWith(
+        buildThumbnailStorageKey(localPhoto.media.storageKey),
+        expect.anything(),
+        expect.anything()
+      );
 
       expect(merged.writtenBlobCount).toBe(1);
+      expect(merged.writtenThumbnailCount).toBe(1);
       expect(merged.integrity.ok).toBe(true);
       expect(merged.integrity.derivedVisitedByEntryId[remoteEntry.id]).toBe(true);
       expect(merged.integrity.derivedVisitedByEntryId[localEntry.id]).toBe(false);

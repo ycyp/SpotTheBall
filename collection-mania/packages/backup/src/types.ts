@@ -15,6 +15,7 @@ import type { BinaryInput, BlobStore } from "@collection-mania/media";
 export const COLLECTBOX_MANIFEST_PATH = "manifest.json";
 export const COLLECTBOX_CHECKSUMS_PATH = "integrity/checksums.json";
 export const COLLECTBOX_ORIGINALS_PREFIX = "media/originals/";
+export const COLLECTBOX_THUMBNAILS_PREFIX = "media/thumbnails/";
 
 /**
  * Maps every DatabaseSnapshot table to its deterministic file path inside `.collectbox`.
@@ -97,6 +98,12 @@ export interface ExportCollectboxOptions {
   appVersion?: string;
   deviceId?: string;
   includesOriginals?: boolean;
+  /**
+   * Whether to include available relative thumbnails under `media/thumbnails/{storageKey}`.
+   * Defaults to true. Missing thumbnails never fail export; `manifest.includesThumbnails`
+   * is true only when this option is enabled and at least one thumbnail is written.
+   */
+  includesThumbnails?: boolean;
   includesDeleted?: boolean;
   fileName?: string;
   now?: ISODateTime;
@@ -119,6 +126,14 @@ export interface ExtractedBlobAsset {
   sha256: string;
 }
 
+export interface ExtractedThumbnailAsset {
+  originalStorageKey: string;
+  thumbnailKey: string;
+  bytes: Uint8Array;
+  mimeType: string;
+  sha256: string;
+}
+
 export interface InspectCollectboxOptions {
   appSchemaVersion?: number;
 }
@@ -127,7 +142,10 @@ export interface InspectedCollectbox {
   manifest: BackupManifest;
   checksums: ChecksumsFile;
   snapshot: DatabaseSnapshot;
+  /** Authoritative original blobs keyed strictly by original `storageKey`. */
   blobs: Map<string, ExtractedBlobAsset>;
+  /** Optional thumbnail blobs keyed by original `storageKey` (never mixed with `blobs`). */
+  thumbnails: Map<string, ExtractedThumbnailAsset>;
   integrity: IntegrityReport;
 }
 
@@ -142,6 +160,7 @@ export interface ImportCollectboxResult {
   manifest: BackupManifest;
   integrity: IntegrityReport;
   restoredBlobCount: number;
+  restoredThumbnailCount: number;
 }
 
 export type SnapshotTableMap = {
@@ -182,6 +201,7 @@ export interface MergeCollectboxResult {
   merge: MultiTableMergeResult<SnapshotTableMap>;
   integrity: IntegrityReport;
   writtenBlobCount: number;
+  writtenThumbnailCount: number;
   resolvedConflictCount: number;
 }
 
