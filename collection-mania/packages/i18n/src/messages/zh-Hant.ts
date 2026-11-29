@@ -167,6 +167,8 @@ export const zhHantMessages = {
   "settings.defaultAccuracy": "全域預設定位精度門檻：{meters} 公尺",
   "settings.storageSection": "本機儲存與備份",
   "settings.storageEngine": "儲存引擎：Web IndexedDB + Dexie（schemaVersion {version}，無雲端、無帳號）",
+  "settings.storageEngineSqlite": "儲存引擎：原生 SQLite + 裝置私有目錄（schemaVersion {version}，無雲端、無帳號）",
+  "settings.storageMigrationFailed": "原生 SQLite 遷移失敗，已保留既有本機 Dexie 資料未清空：{detail}",
   "settings.pwaHint": "PWA 離線安裝：可於瀏覽器選單點選「加入主畫面」或「安裝應用程式」，離線開啟收藏圖鑑。",
   "settings.lastBackupNever": "上次備份：尚未備份",
   "settings.lastBackupAt": "上次備份：{value}",

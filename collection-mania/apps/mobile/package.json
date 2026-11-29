@@ -10,6 +10,7 @@
     "cap:add:ios": "cap add ios"
   },
   "dependencies": {
+    "@capacitor-community/sqlite": "^7.0.0",
     "@capacitor/android": "^7.4.0",
     "@capacitor/core": "^7.4.0",
     "@capacitor/filesystem": "^7.1.0",

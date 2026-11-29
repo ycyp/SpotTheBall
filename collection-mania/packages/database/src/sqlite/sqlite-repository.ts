@@ -1,4 +1,3 @@
-import Database from "better-sqlite3";
 import {
   APP_SETTINGS_ID,
   SCHEMA_VERSION,
@@ -38,6 +37,7 @@ import type {
   VisitMediaRepository,
   VisitRepository
 } from "../repositories.js";
+import type { SqliteConnection } from "./connection.js";
 import {
   fromSqliteAppSettings,
   fromSqliteBackupHistory,
@@ -93,9 +93,9 @@ import {
 } from "./mappers.js";
 import { SQLITE_DDL_V1 } from "./schema.js";
 
-export interface SqliteRepositoriesOptions {
-  /** SQLite file path or `":memory:"` (defaults to `":memory:"`). */
-  filename?: string;
+export interface SqliteRepositoriesConfig {
+  /** Set true if caller already enabled PRAGMA foreign_keys and ran SQLITE_DDL_V1 synchronously. */
+  schemaReady?: boolean;
 }
 
 function activeClause(options?: ListOptions): string {
@@ -106,15 +106,273 @@ function activeWhere(options?: ListOptions): string {
   return options?.includeDeleted ? "" : " WHERE deleted_at IS NULL";
 }
 
+function collectionValues(r: SqliteCollectionRow): unknown[] {
+  return [
+    r.id,
+    r.name,
+    r.description,
+    r.collection_type,
+    r.category_id,
+    r.template_id,
+    r.template_version,
+    r.completion_statuses,
+    r.visibility,
+    r.cover_media_id,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function placeValues(r: SqlitePlaceRow): unknown[] {
+  return [
+    r.id,
+    r.name,
+    r.country_code,
+    r.latitude,
+    r.longitude,
+    r.address,
+    r.timezone,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function entryValues(r: SqliteCollectionEntryRow): unknown[] {
+  return [
+    r.id,
+    r.collection_id,
+    r.place_id,
+    r.title,
+    r.description,
+    r.status,
+    r.attributes,
+    r.sort_order,
+    r.checkin_radius_meters,
+    r.template_id,
+    r.template_entry_id,
+    r.template_version,
+    r.is_user_modified,
+    r.user_modified_fields,
+    r.user_modified_at,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function visitValues(r: SqliteVisitRow): unknown[] {
+  return [
+    r.id,
+    r.entry_id,
+    r.visited_at,
+    r.timezone,
+    r.checkin_method,
+    r.latitude,
+    r.longitude,
+    r.accuracy,
+    r.distance_to_target,
+    r.notes,
+    r.rating,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function mediaValues(r: SqliteMediaRow): unknown[] {
+  return [
+    r.id,
+    r.kind,
+    r.mime_type,
+    r.storage_key,
+    r.size_bytes,
+    r.sha256,
+    r.width,
+    r.height,
+    r.taken_at,
+    r.exif_stripped,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function entryMediaValues(r: SqliteEntryMediaRow): unknown[] {
+  return [
+    r.id,
+    r.entry_id,
+    r.media_id,
+    r.sort_order,
+    r.is_cover,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function visitMediaValues(r: SqliteVisitMediaRow): unknown[] {
+  return [
+    r.id,
+    r.visit_id,
+    r.media_id,
+    r.sort_order,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function categoryValues(r: SqliteCategoryRow): unknown[] {
+  return [
+    r.id,
+    r.name,
+    r.parent_id,
+    r.icon,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function tagValues(r: SqliteTagRow): unknown[] {
+  return [r.id, r.name, r.color, r.created_at, r.updated_at, r.deleted_at];
+}
+
+function entryTagValues(r: SqliteEntryTagRow): unknown[] {
+  return [
+    r.id,
+    r.entry_id,
+    r.tag_id,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function customFieldValues(r: SqliteCustomFieldRow): unknown[] {
+  return [
+    r.id,
+    r.collection_id,
+    r.key,
+    r.label,
+    r.field_type,
+    r.config,
+    r.sort_order,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function fieldValueValues(r: SqliteFieldValueRow): unknown[] {
+  return [
+    r.id,
+    r.entry_id,
+    r.field_id,
+    r.value_json,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function translationValues(r: SqliteTranslationRow): unknown[] {
+  return [
+    r.id,
+    r.owner_type,
+    r.owner_id,
+    r.field,
+    r.locale,
+    r.text,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function catalogTemplateValues(r: SqliteCatalogTemplateRow): unknown[] {
+  return [
+    r.id,
+    r.template_id,
+    r.template_version,
+    r.title,
+    r.source_name,
+    r.source_url,
+    r.license,
+    r.attribution,
+    r.retrieved_at,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function catalogTemplateEntryValues(
+  r: SqliteCatalogTemplateEntryRow
+): unknown[] {
+  return [
+    r.id,
+    r.template_id,
+    r.template_version,
+    r.template_entry_id,
+    r.title,
+    r.description,
+    r.country_code,
+    r.latitude,
+    r.longitude,
+    r.address,
+    r.suggested_checkin_radius_meters,
+    r.official_url,
+    r.source_name,
+    r.source_url,
+    r.license,
+    r.attribution,
+    r.retrieved_at,
+    r.sort_order,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function backupHistoryValues(r: SqliteBackupHistoryRow): unknown[] {
+  return [
+    r.id,
+    r.kind,
+    r.format_version,
+    r.schema_version,
+    r.file_name,
+    r.item_counts,
+    r.created_at,
+    r.updated_at,
+    r.deleted_at
+  ];
+}
+
+function appSettingsValues(r: SqliteAppSettingsRow): unknown[] {
+  return [
+    r.id,
+    r.schema_version,
+    r.default_checkin_radius_meters,
+    r.default_accuracy_meters,
+    r.ui_locale,
+    r.last_backup_at,
+    r.created_at,
+    r.updated_at
+  ];
+}
+
 /**
- * Native SQLite Repository Adapter implementing `Repositories` using `better-sqlite3`.
+ * Driver-agnostic SQLite Repository Adapter implementing `Repositories`.
  *
- * - Enforces `PRAGMA foreign_keys = ON`.
- * - Uses `DATABASE_SCHEMA.md §3` DDL (`schemaVersion = 1`), including empty Phase 4/5 tables.
- * - Exposes Domain types only; booleans are stored as `0 | 1` and JSON columns as TEXT.
+ * Depends strictly on `SqliteConnection` — contains ZERO imports of `better-sqlite3`,
+ * `@capacitor-community/sqlite`, or `sql.js`.
  */
 export class SqliteRepositories implements Repositories {
-  readonly db: Database.Database;
+  readonly connection: SqliteConnection;
+  private schemaReady: boolean;
   private txDepth = 0;
 
   readonly collections: CollectionRepository;
@@ -134,417 +392,510 @@ export class SqliteRepositories implements Repositories {
   readonly backupHistory: BackupHistoryRepository;
   readonly settings: AppSettingsRepository;
 
-  constructor(optionsOrDb?: SqliteRepositoriesOptions | Database.Database) {
-    if (optionsOrDb && typeof (optionsOrDb as Database.Database).prepare === "function") {
-      this.db = optionsOrDb as Database.Database;
-    } else {
-      const filename =
-        (optionsOrDb as SqliteRepositoriesOptions | undefined)?.filename ??
-        ":memory:";
-      this.db = new Database(filename);
-    }
+  constructor(
+    connection: SqliteConnection,
+    config: SqliteRepositoriesConfig = {}
+  ) {
+    this.connection = connection;
+    this.schemaReady = config.schemaReady ?? false;
 
-    this.db.pragma("foreign_keys = ON");
-    this.db.exec(SQLITE_DDL_V1);
+    const countMediaRefsInternal = async (
+      mediaId: UUID
+    ): Promise<MediaRefCounts> => {
+      await this.ensureSchema();
+      const entryMediaRow = await this.connection
+        .prepare(
+          "SELECT COUNT(*) AS cnt FROM entry_media WHERE media_id = ? AND deleted_at IS NULL"
+        )
+        .get<{ cnt: number }>([mediaId]);
+      const visitMediaRow = await this.connection
+        .prepare(
+          "SELECT COUNT(*) AS cnt FROM visit_media WHERE media_id = ? AND deleted_at IS NULL"
+        )
+        .get<{ cnt: number }>([mediaId]);
+      const coversRow = await this.connection
+        .prepare(
+          "SELECT COUNT(*) AS cnt FROM collections WHERE cover_media_id = ? AND deleted_at IS NULL"
+        )
+        .get<{ cnt: number }>([mediaId]);
 
-    const countMediaRefsInternal = (mediaId: UUID): MediaRefCounts => {
-      const entryMediaCount = (
-        this.db
-          .prepare(
-            "SELECT COUNT(*) AS cnt FROM entry_media WHERE media_id = ? AND deleted_at IS NULL"
-          )
-          .get(mediaId) as { cnt: number }
-      ).cnt;
-      const visitMediaCount = (
-        this.db
-          .prepare(
-            "SELECT COUNT(*) AS cnt FROM visit_media WHERE media_id = ? AND deleted_at IS NULL"
-          )
-          .get(mediaId) as { cnt: number }
-      ).cnt;
-      const collectionCoversCount = (
-        this.db
-          .prepare(
-            "SELECT COUNT(*) AS cnt FROM collections WHERE cover_media_id = ? AND deleted_at IS NULL"
-          )
-          .get(mediaId) as { cnt: number }
-      ).cnt;
+      const entryMedia = entryMediaRow?.cnt ?? 0;
+      const visitMedia = visitMediaRow?.cnt ?? 0;
+      const collectionCovers = coversRow?.cnt ?? 0;
 
       return {
-        total: entryMediaCount + visitMediaCount + collectionCoversCount,
-        entryMedia: entryMediaCount,
-        visitMedia: visitMediaCount,
-        collectionCovers: collectionCoversCount
+        total: entryMedia + visitMedia + collectionCovers,
+        entryMedia,
+        visitMedia,
+        collectionCovers
       };
     };
 
-    const insertCollectionStmt = this.db.prepare(`
-      INSERT INTO collections (
-        id, name, description, collection_type, category_id,
-        template_id, template_version, completion_statuses, visibility,
-        cover_media_id, created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @name, @description, @collection_type, @category_id,
-        @template_id, @template_version, @completion_statuses, @visibility,
-        @cover_media_id, @created_at, @updated_at, @deleted_at
-      )
-    `);
-    const updateCollectionStmt = this.db.prepare(`
-      UPDATE collections SET
-        name = @name, description = @description, collection_type = @collection_type,
-        category_id = @category_id, template_id = @template_id, template_version = @template_version,
-        completion_statuses = @completion_statuses, visibility = @visibility,
-        cover_media_id = @cover_media_id, created_at = @created_at,
-        updated_at = @updated_at, deleted_at = @deleted_at
-      WHERE id = @id
-    `);
-
     this.collections = {
       getById: async (id, options) => {
-        const row = this.db
-          .prepare(`SELECT * FROM collections WHERE id = ?${activeClause(options)}`)
-          .get(id) as SqliteCollectionRow | undefined;
+        await this.ensureSchema();
+        const row = await this.connection
+          .prepare(
+            `SELECT * FROM collections WHERE id = ?${activeClause(options)}`
+          )
+          .get<SqliteCollectionRow>([id]);
         return row ? fromSqliteCollection(row) : undefined;
       },
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM collections${activeWhere(options)}`)
-          .all() as SqliteCollectionRow[];
+          .all<SqliteCollectionRow>();
         return rows.map(fromSqliteCollection);
       },
       listByTemplateId: async (templateId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM collections WHERE template_id = ?${activeClause(options)}`
           )
-          .all(templateId) as SqliteCollectionRow[];
+          .all<SqliteCollectionRow>([templateId]);
         return rows.map(fromSqliteCollection);
       },
       create: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteCollection(entity);
-        insertCollectionStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO collections (
+              id, name, description, collection_type, category_id,
+              template_id, template_version, completion_statuses, visibility,
+              cover_media_id, created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(collectionValues(row));
         return fromSqliteCollection(row);
       },
       update: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteCollection(entity);
-        const info = updateCollectionStmt.run(row);
+        const info = await this.connection
+          .prepare(`
+            UPDATE collections SET
+              name = ?, description = ?, collection_type = ?,
+              category_id = ?, template_id = ?, template_version = ?,
+              completion_statuses = ?, visibility = ?,
+              cover_media_id = ?, created_at = ?,
+              updated_at = ?, deleted_at = ?
+            WHERE id = ?
+          `)
+          .run([
+            row.name,
+            row.description,
+            row.collection_type,
+            row.category_id,
+            row.template_id,
+            row.template_version,
+            row.completion_statuses,
+            row.visibility,
+            row.cover_media_id,
+            row.created_at,
+            row.updated_at,
+            row.deleted_at,
+            row.id
+          ]);
         if (info.changes === 0) {
           throw new Error(`Collection not found: ${row.id}`);
         }
         return fromSqliteCollection(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE collections SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       }
     };
 
-    const insertPlaceStmt = this.db.prepare(`
-      INSERT INTO places (
-        id, name, country_code, latitude, longitude, address, timezone,
-        created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @name, @country_code, @latitude, @longitude, @address, @timezone,
-        @created_at, @updated_at, @deleted_at
-      )
-    `);
-    const updatePlaceStmt = this.db.prepare(`
-      UPDATE places SET
-        name = @name, country_code = @country_code, latitude = @latitude,
-        longitude = @longitude, address = @address, timezone = @timezone,
-        created_at = @created_at, updated_at = @updated_at, deleted_at = @deleted_at
-      WHERE id = @id
-    `);
-
     this.places = {
       getById: async (id, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(`SELECT * FROM places WHERE id = ?${activeClause(options)}`)
-          .get(id) as SqlitePlaceRow | undefined;
+          .get<SqlitePlaceRow>([id]);
         return row ? fromSqlitePlace(row) : undefined;
       },
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM places${activeWhere(options)}`)
-          .all() as SqlitePlaceRow[];
+          .all<SqlitePlaceRow>();
         return rows.map(fromSqlitePlace);
       },
       listByCountry: async (countryCode, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM places WHERE country_code = ?${activeClause(options)}`
           )
-          .all(countryCode) as SqlitePlaceRow[];
+          .all<SqlitePlaceRow>([countryCode]);
         return rows.map(fromSqlitePlace);
       },
       create: async (entity) => {
+        await this.ensureSchema();
         const row = toSqlitePlace(entity);
-        insertPlaceStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO places (
+              id, name, country_code, latitude, longitude, address, timezone,
+              created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(placeValues(row));
         return fromSqlitePlace(row);
       },
       update: async (entity) => {
+        await this.ensureSchema();
         const row = toSqlitePlace(entity);
-        const info = updatePlaceStmt.run(row);
+        const info = await this.connection
+          .prepare(`
+            UPDATE places SET
+              name = ?, country_code = ?, latitude = ?,
+              longitude = ?, address = ?, timezone = ?,
+              created_at = ?, updated_at = ?, deleted_at = ?
+            WHERE id = ?
+          `)
+          .run([
+            row.name,
+            row.country_code,
+            row.latitude,
+            row.longitude,
+            row.address,
+            row.timezone,
+            row.created_at,
+            row.updated_at,
+            row.deleted_at,
+            row.id
+          ]);
         if (info.changes === 0) {
           throw new Error(`Place not found: ${row.id}`);
         }
         return fromSqlitePlace(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE places SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       }
     };
 
-    const insertEntryStmt = this.db.prepare(`
-      INSERT INTO collection_entries (
-        id, collection_id, place_id, title, description, status, attributes,
-        sort_order, checkin_radius_meters, template_id, template_entry_id,
-        template_version, is_user_modified, user_modified_fields, user_modified_at,
-        created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @collection_id, @place_id, @title, @description, @status, @attributes,
-        @sort_order, @checkin_radius_meters, @template_id, @template_entry_id,
-        @template_version, @is_user_modified, @user_modified_fields, @user_modified_at,
-        @created_at, @updated_at, @deleted_at
-      )
-    `);
-    const updateEntryStmt = this.db.prepare(`
-      UPDATE collection_entries SET
-        collection_id = @collection_id, place_id = @place_id, title = @title,
-        description = @description, status = @status, attributes = @attributes,
-        sort_order = @sort_order, checkin_radius_meters = @checkin_radius_meters,
-        template_id = @template_id, template_entry_id = @template_entry_id,
-        template_version = @template_version, is_user_modified = @is_user_modified,
-        user_modified_fields = @user_modified_fields, user_modified_at = @user_modified_at,
-        created_at = @created_at, updated_at = @updated_at, deleted_at = @deleted_at
-      WHERE id = @id
-    `);
-
     this.entries = {
       getById: async (id, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(
             `SELECT * FROM collection_entries WHERE id = ?${activeClause(options)}`
           )
-          .get(id) as SqliteCollectionEntryRow | undefined;
+          .get<SqliteCollectionEntryRow>([id]);
         return row ? fromSqliteCollectionEntry(row) : undefined;
       },
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM collection_entries${activeWhere(options)}`)
-          .all() as SqliteCollectionEntryRow[];
+          .all<SqliteCollectionEntryRow>();
         return rows.map(fromSqliteCollectionEntry);
       },
       listByCollection: async (collectionId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM collection_entries WHERE collection_id = ?${activeClause(options)} ORDER BY sort_order ASC`
           )
-          .all(collectionId) as SqliteCollectionEntryRow[];
+          .all<SqliteCollectionEntryRow>([collectionId]);
         return rows.map(fromSqliteCollectionEntry);
       },
       listByPlace: async (placeId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM collection_entries WHERE place_id = ?${activeClause(options)}`
           )
-          .all(placeId) as SqliteCollectionEntryRow[];
+          .all<SqliteCollectionEntryRow>([placeId]);
         return rows.map(fromSqliteCollectionEntry);
       },
       listByTemplateEntryId: async (templateEntryId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM collection_entries WHERE template_entry_id = ?${activeClause(options)}`
           )
-          .all(templateEntryId) as SqliteCollectionEntryRow[];
+          .all<SqliteCollectionEntryRow>([templateEntryId]);
         return rows.map(fromSqliteCollectionEntry);
       },
       create: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteCollectionEntry(entity);
-        insertEntryStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO collection_entries (
+              id, collection_id, place_id, title, description, status, attributes,
+              sort_order, checkin_radius_meters, template_id, template_entry_id,
+              template_version, is_user_modified, user_modified_fields, user_modified_at,
+              created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(entryValues(row));
         return fromSqliteCollectionEntry(row);
       },
       update: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteCollectionEntry(entity);
-        const info = updateEntryStmt.run(row);
+        const info = await this.connection
+          .prepare(`
+            UPDATE collection_entries SET
+              collection_id = ?, place_id = ?, title = ?,
+              description = ?, status = ?, attributes = ?,
+              sort_order = ?, checkin_radius_meters = ?,
+              template_id = ?, template_entry_id = ?,
+              template_version = ?, is_user_modified = ?,
+              user_modified_fields = ?, user_modified_at = ?,
+              created_at = ?, updated_at = ?, deleted_at = ?
+            WHERE id = ?
+          `)
+          .run([
+            row.collection_id,
+            row.place_id,
+            row.title,
+            row.description,
+            row.status,
+            row.attributes,
+            row.sort_order,
+            row.checkin_radius_meters,
+            row.template_id,
+            row.template_entry_id,
+            row.template_version,
+            row.is_user_modified,
+            row.user_modified_fields,
+            row.user_modified_at,
+            row.created_at,
+            row.updated_at,
+            row.deleted_at,
+            row.id
+          ]);
         if (info.changes === 0) {
           throw new Error(`CollectionEntry not found: ${row.id}`);
         }
         return fromSqliteCollectionEntry(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE collection_entries SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       }
     };
 
-    const insertVisitStmt = this.db.prepare(`
-      INSERT INTO visits (
-        id, entry_id, visited_at, timezone, checkin_method,
-        latitude, longitude, accuracy, distance_to_target, notes, rating,
-        created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @entry_id, @visited_at, @timezone, @checkin_method,
-        @latitude, @longitude, @accuracy, @distance_to_target, @notes, @rating,
-        @created_at, @updated_at, @deleted_at
-      )
-    `);
-    const updateVisitStmt = this.db.prepare(`
-      UPDATE visits SET
-        entry_id = @entry_id, visited_at = @visited_at, timezone = @timezone,
-        checkin_method = @checkin_method, latitude = @latitude, longitude = @longitude,
-        accuracy = @accuracy, distance_to_target = @distance_to_target,
-        notes = @notes, rating = @rating, created_at = @created_at,
-        updated_at = @updated_at, deleted_at = @deleted_at
-      WHERE id = @id
-    `);
-
     this.visits = {
       getById: async (id, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(`SELECT * FROM visits WHERE id = ?${activeClause(options)}`)
-          .get(id) as SqliteVisitRow | undefined;
+          .get<SqliteVisitRow>([id]);
         return row ? fromSqliteVisit(row) : undefined;
       },
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM visits${activeWhere(options)}`)
-          .all() as SqliteVisitRow[];
+          .all<SqliteVisitRow>();
         return rows.map(fromSqliteVisit);
       },
       listByEntry: async (entryId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM visits WHERE entry_id = ?${activeClause(options)} ORDER BY visited_at ASC`
           )
-          .all(entryId) as SqliteVisitRow[];
+          .all<SqliteVisitRow>([entryId]);
         return rows.map(fromSqliteVisit);
       },
       listActiveByEntry: async (entryId) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             "SELECT * FROM visits WHERE entry_id = ? AND deleted_at IS NULL ORDER BY visited_at ASC"
           )
-          .all(entryId) as SqliteVisitRow[];
+          .all<SqliteVisitRow>([entryId]);
         return rows.map(fromSqliteVisit);
       },
       isEntryVisited: async (entryId) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(
             "SELECT 1 AS hit FROM visits WHERE entry_id = ? AND deleted_at IS NULL LIMIT 1"
           )
-          .get(entryId) as { hit: number } | undefined;
+          .get<{ hit: number }>([entryId]);
         return Boolean(row);
       },
       create: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteVisit(entity);
-        insertVisitStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO visits (
+              id, entry_id, visited_at, timezone, checkin_method,
+              latitude, longitude, accuracy, distance_to_target, notes, rating,
+              created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(visitValues(row));
         return fromSqliteVisit(row);
       },
       update: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteVisit(entity);
-        const info = updateVisitStmt.run(row);
+        const info = await this.connection
+          .prepare(`
+            UPDATE visits SET
+              entry_id = ?, visited_at = ?, timezone = ?,
+              checkin_method = ?, latitude = ?, longitude = ?,
+              accuracy = ?, distance_to_target = ?,
+              notes = ?, rating = ?, created_at = ?,
+              updated_at = ?, deleted_at = ?
+            WHERE id = ?
+          `)
+          .run([
+            row.entry_id,
+            row.visited_at,
+            row.timezone,
+            row.checkin_method,
+            row.latitude,
+            row.longitude,
+            row.accuracy,
+            row.distance_to_target,
+            row.notes,
+            row.rating,
+            row.created_at,
+            row.updated_at,
+            row.deleted_at,
+            row.id
+          ]);
         if (info.changes === 0) {
           throw new Error(`Visit not found: ${row.id}`);
         }
         return fromSqliteVisit(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE visits SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       }
     };
 
-    const insertMediaStmt = this.db.prepare(`
-      INSERT INTO media (
-        id, kind, mime_type, storage_key, size_bytes, sha256,
-        width, height, taken_at, exif_stripped, created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @kind, @mime_type, @storage_key, @size_bytes, @sha256,
-        @width, @height, @taken_at, @exif_stripped, @created_at, @updated_at, @deleted_at
-      )
-    `);
-    const updateMediaStmt = this.db.prepare(`
-      UPDATE media SET
-        kind = @kind, mime_type = @mime_type, storage_key = @storage_key,
-        size_bytes = @size_bytes, sha256 = @sha256, width = @width, height = @height,
-        taken_at = @taken_at, exif_stripped = @exif_stripped,
-        created_at = @created_at, updated_at = @updated_at, deleted_at = @deleted_at
-      WHERE id = @id
-    `);
-
     this.media = {
       getById: async (id, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(`SELECT * FROM media WHERE id = ?${activeClause(options)}`)
-          .get(id) as SqliteMediaRow | undefined;
+          .get<SqliteMediaRow>([id]);
         return row ? fromSqliteMedia(row) : undefined;
       },
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM media${activeWhere(options)}`)
-          .all() as SqliteMediaRow[];
+          .all<SqliteMediaRow>();
         return rows.map(fromSqliteMedia);
       },
       getByStorageKey: async (storageKey, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(
             `SELECT * FROM media WHERE storage_key = ?${activeClause(options)}`
           )
-          .get(storageKey) as SqliteMediaRow | undefined;
+          .get<SqliteMediaRow>([storageKey]);
         return row ? fromSqliteMedia(row) : undefined;
       },
       listBySha256: async (sha256, options) => {
-        const rows = this.db
-          .prepare(`SELECT * FROM media WHERE sha256 = ?${activeClause(options)}`)
-          .all(sha256) as SqliteMediaRow[];
+        await this.ensureSchema();
+        const rows = await this.connection
+          .prepare(
+            `SELECT * FROM media WHERE sha256 = ?${activeClause(options)}`
+          )
+          .all<SqliteMediaRow>([sha256]);
         return rows.map(fromSqliteMedia);
       },
       create: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteMedia(entity);
-        insertMediaStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO media (
+              id, kind, mime_type, storage_key, size_bytes, sha256,
+              width, height, taken_at, exif_stripped, created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(mediaValues(row));
         return fromSqliteMedia(row);
       },
       update: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteMedia(entity);
-        const info = updateMediaStmt.run(row);
+        const info = await this.connection
+          .prepare(`
+            UPDATE media SET
+              kind = ?, mime_type = ?, storage_key = ?,
+              size_bytes = ?, sha256 = ?, width = ?, height = ?,
+              taken_at = ?, exif_stripped = ?,
+              created_at = ?, updated_at = ?, deleted_at = ?
+            WHERE id = ?
+          `)
+          .run([
+            row.kind,
+            row.mime_type,
+            row.storage_key,
+            row.size_bytes,
+            row.sha256,
+            row.width,
+            row.height,
+            row.taken_at,
+            row.exif_stripped,
+            row.created_at,
+            row.updated_at,
+            row.deleted_at,
+            row.id
+          ]);
         if (info.changes === 0) {
           throw new Error(`Media not found: ${row.id}`);
         }
         return fromSqliteMedia(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE media SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       },
-      countActiveRefs: async (mediaId) => countMediaRefsInternal(mediaId),
+      countActiveRefs: countMediaRefsInternal,
       softDeleteIfUnreferenced: async (
         mediaId,
         deletedAt = new Date().toISOString()
       ): Promise<MediaDeleteResult> => {
         return this.runTransaction(async () => {
-          const refs = countMediaRefsInternal(mediaId);
+          const refs = await countMediaRefsInternal(mediaId);
           if (refs.total > 0) {
             return { deleted: false, remainingRefs: refs.total };
           }
@@ -554,50 +905,47 @@ export class SqliteRepositories implements Repositories {
       }
     };
 
-    const insertEntryMediaStmt = this.db.prepare(`
-      INSERT INTO entry_media (
-        id, entry_id, media_id, sort_order, is_cover, created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @entry_id, @media_id, @sort_order, @is_cover, @created_at, @updated_at, @deleted_at
-      )
-    `);
-
     this.entryMedia = {
       getById: async (id, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(
             `SELECT * FROM entry_media WHERE id = ?${activeClause(options)}`
           )
-          .get(id) as SqliteEntryMediaRow | undefined;
+          .get<SqliteEntryMediaRow>([id]);
         return row ? fromSqliteEntryMedia(row) : undefined;
       },
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM entry_media${activeWhere(options)}`)
-          .all() as SqliteEntryMediaRow[];
+          .all<SqliteEntryMediaRow>();
         return rows.map(fromSqliteEntryMedia);
       },
       listByEntry: async (entryId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM entry_media WHERE entry_id = ?${activeClause(options)} ORDER BY sort_order ASC`
           )
-          .all(entryId) as SqliteEntryMediaRow[];
+          .all<SqliteEntryMediaRow>([entryId]);
         return rows.map(fromSqliteEntryMedia);
       },
       listByMedia: async (mediaId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM entry_media WHERE media_id = ?${activeClause(options)}`
           )
-          .all(mediaId) as SqliteEntryMediaRow[];
+          .all<SqliteEntryMediaRow>([mediaId]);
         return rows.map(fromSqliteEntryMedia);
       },
       link: async (entryMedia) => {
+        await this.ensureSchema();
         const row = toSqliteEntryMedia(entryMedia);
-        const mediaRow = this.db
+        const mediaRow = await this.connection
           .prepare("SELECT deleted_at FROM media WHERE id = ?")
-          .get(row.media_id) as { deleted_at: string | null } | undefined;
+          .get<{ deleted_at: string | null }>([row.media_id]);
         if (!mediaRow) {
           throw new Error(
             `Foreign key violation: media not found (${row.media_id})`
@@ -608,72 +956,80 @@ export class SqliteRepositories implements Repositories {
             `Cannot link active entryMedia to soft-deleted media (${row.media_id})`
           );
         }
-        insertEntryMediaStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO entry_media (
+              id, entry_id, media_id, sort_order, is_cover, created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(entryMediaValues(row));
         return fromSqliteEntryMedia(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE entry_media SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       },
-      softDeleteByEntry: async (entryId, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+      softDeleteByEntry: async (
+        entryId,
+        deletedAt = new Date().toISOString()
+      ) => {
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE entry_media SET deleted_at = ?, updated_at = ? WHERE entry_id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, entryId);
+          .run([deletedAt, deletedAt, entryId]);
         return info.changes;
       },
-      countRefs: async (mediaId) => countMediaRefsInternal(mediaId).total
+      countRefs: async (mediaId) => (await countMediaRefsInternal(mediaId)).total
     };
-
-    const insertVisitMediaStmt = this.db.prepare(`
-      INSERT INTO visit_media (
-        id, visit_id, media_id, sort_order, created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @visit_id, @media_id, @sort_order, @created_at, @updated_at, @deleted_at
-      )
-    `);
 
     this.visitMedia = {
       getById: async (id, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(
             `SELECT * FROM visit_media WHERE id = ?${activeClause(options)}`
           )
-          .get(id) as SqliteVisitMediaRow | undefined;
+          .get<SqliteVisitMediaRow>([id]);
         return row ? fromSqliteVisitMedia(row) : undefined;
       },
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM visit_media${activeWhere(options)}`)
-          .all() as SqliteVisitMediaRow[];
+          .all<SqliteVisitMediaRow>();
         return rows.map(fromSqliteVisitMedia);
       },
       listByVisit: async (visitId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM visit_media WHERE visit_id = ?${activeClause(options)} ORDER BY sort_order ASC`
           )
-          .all(visitId) as SqliteVisitMediaRow[];
+          .all<SqliteVisitMediaRow>([visitId]);
         return rows.map(fromSqliteVisitMedia);
       },
       listByMedia: async (mediaId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM visit_media WHERE media_id = ?${activeClause(options)}`
           )
-          .all(mediaId) as SqliteVisitMediaRow[];
+          .all<SqliteVisitMediaRow>([mediaId]);
         return rows.map(fromSqliteVisitMedia);
       },
       link: async (visitMedia) => {
+        await this.ensureSchema();
         const row = toSqliteVisitMedia(visitMedia);
-        const mediaRow = this.db
+        const mediaRow = await this.connection
           .prepare("SELECT deleted_at FROM media WHERE id = ?")
-          .get(row.media_id) as { deleted_at: string | null } | undefined;
+          .get<{ deleted_at: string | null }>([row.media_id]);
         if (!mediaRow) {
           throw new Error(
             `Foreign key violation: media not found (${row.media_id})`
@@ -684,282 +1040,344 @@ export class SqliteRepositories implements Repositories {
             `Cannot link active visitMedia to soft-deleted media (${row.media_id})`
           );
         }
-        insertVisitMediaStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO visit_media (
+              id, visit_id, media_id, sort_order, created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(visitMediaValues(row));
         return fromSqliteVisitMedia(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE visit_media SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       },
-      softDeleteByVisit: async (visitId, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+      softDeleteByVisit: async (
+        visitId,
+        deletedAt = new Date().toISOString()
+      ) => {
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE visit_media SET deleted_at = ?, updated_at = ? WHERE visit_id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, visitId);
+          .run([deletedAt, deletedAt, visitId]);
         return info.changes;
       }
     };
 
-    const insertCategoryStmt = this.db.prepare(`
-      INSERT INTO categories (id, name, parent_id, icon, created_at, updated_at, deleted_at)
-      VALUES (@id, @name, @parent_id, @icon, @created_at, @updated_at, @deleted_at)
-    `);
-    const updateCategoryStmt = this.db.prepare(`
-      UPDATE categories SET
-        name = @name, parent_id = @parent_id, icon = @icon,
-        created_at = @created_at, updated_at = @updated_at, deleted_at = @deleted_at
-      WHERE id = @id
-    `);
-
     this.categories = {
       getById: async (id, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(
             `SELECT * FROM categories WHERE id = ?${activeClause(options)}`
           )
-          .get(id) as SqliteCategoryRow | undefined;
+          .get<SqliteCategoryRow>([id]);
         return row ? fromSqliteCategory(row) : undefined;
       },
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM categories${activeWhere(options)}`)
-          .all() as SqliteCategoryRow[];
+          .all<SqliteCategoryRow>();
         return rows.map(fromSqliteCategory);
       },
       create: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteCategory(entity);
-        insertCategoryStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO categories (id, name, parent_id, icon, created_at, updated_at, deleted_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(categoryValues(row));
         return fromSqliteCategory(row);
       },
       update: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteCategory(entity);
-        const info = updateCategoryStmt.run(row);
+        const info = await this.connection
+          .prepare(`
+            UPDATE categories SET
+              name = ?, parent_id = ?, icon = ?,
+              created_at = ?, updated_at = ?, deleted_at = ?
+            WHERE id = ?
+          `)
+          .run([
+            row.name,
+            row.parent_id,
+            row.icon,
+            row.created_at,
+            row.updated_at,
+            row.deleted_at,
+            row.id
+          ]);
         if (info.changes === 0) {
           throw new Error(`Category not found: ${row.id}`);
         }
         return fromSqliteCategory(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE categories SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       }
     };
 
-    const insertTagStmt = this.db.prepare(`
-      INSERT INTO tags (id, name, color, created_at, updated_at, deleted_at)
-      VALUES (@id, @name, @color, @created_at, @updated_at, @deleted_at)
-    `);
-    const updateTagStmt = this.db.prepare(`
-      UPDATE tags SET
-        name = @name, color = @color, created_at = @created_at,
-        updated_at = @updated_at, deleted_at = @deleted_at
-      WHERE id = @id
-    `);
-
     this.tags = {
       getById: async (id, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(`SELECT * FROM tags WHERE id = ?${activeClause(options)}`)
-          .get(id) as SqliteTagRow | undefined;
+          .get<SqliteTagRow>([id]);
         return row ? fromSqliteTag(row) : undefined;
       },
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM tags${activeWhere(options)}`)
-          .all() as SqliteTagRow[];
+          .all<SqliteTagRow>();
         return rows.map(fromSqliteTag);
       },
       create: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteTag(entity);
-        insertTagStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO tags (id, name, color, created_at, updated_at, deleted_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+          `)
+          .run(tagValues(row));
         return fromSqliteTag(row);
       },
       update: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteTag(entity);
-        const info = updateTagStmt.run(row);
+        const info = await this.connection
+          .prepare(`
+            UPDATE tags SET
+              name = ?, color = ?, created_at = ?,
+              updated_at = ?, deleted_at = ?
+            WHERE id = ?
+          `)
+          .run([
+            row.name,
+            row.color,
+            row.created_at,
+            row.updated_at,
+            row.deleted_at,
+            row.id
+          ]);
         if (info.changes === 0) {
           throw new Error(`Tag not found: ${row.id}`);
         }
         return fromSqliteTag(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE tags SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       }
     };
 
-    const upsertEntryTagStmt = this.db.prepare(`
-      INSERT INTO entry_tags (id, entry_id, tag_id, created_at, updated_at, deleted_at)
-      VALUES (@id, @entry_id, @tag_id, @created_at, @updated_at, @deleted_at)
-      ON CONFLICT(id) DO UPDATE SET
-        entry_id = excluded.entry_id, tag_id = excluded.tag_id,
-        created_at = excluded.created_at, updated_at = excluded.updated_at,
-        deleted_at = excluded.deleted_at
-    `);
-
     this.entryTags = {
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM entry_tags${activeWhere(options)}`)
-          .all() as SqliteEntryTagRow[];
+          .all<SqliteEntryTagRow>();
         return rows.map(fromSqliteEntryTag);
       },
       listByEntry: async (entryId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM entry_tags WHERE entry_id = ?${activeClause(options)}`
           )
-          .all(entryId) as SqliteEntryTagRow[];
+          .all<SqliteEntryTagRow>([entryId]);
         return rows.map(fromSqliteEntryTag);
       },
       link: async (entryTag) => {
+        await this.ensureSchema();
         const row = toSqliteEntryTag(entryTag);
-        const existing = this.db
+        const existing = await this.connection
           .prepare(
             "SELECT * FROM entry_tags WHERE entry_id = ? AND tag_id = ?"
           )
-          .get(row.entry_id, row.tag_id) as SqliteEntryTagRow | undefined;
+          .get<SqliteEntryTagRow>([row.entry_id, row.tag_id]);
         if (existing && existing.deleted_at === null && existing.id !== row.id) {
           throw new Error(
             `Unique constraint violation: entry ${row.entry_id} already linked to tag ${row.tag_id}`
           );
         }
         if (existing && existing.deleted_at !== null && existing.id !== row.id) {
-          this.db.prepare("DELETE FROM entry_tags WHERE id = ?").run(existing.id);
+          await this.connection
+            .prepare("DELETE FROM entry_tags WHERE id = ?")
+            .run([existing.id]);
         }
-        upsertEntryTagStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO entry_tags (id, entry_id, tag_id, created_at, updated_at, deleted_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+              entry_id = excluded.entry_id, tag_id = excluded.tag_id,
+              created_at = excluded.created_at, updated_at = excluded.updated_at,
+              deleted_at = excluded.deleted_at
+          `)
+          .run(entryTagValues(row));
         return fromSqliteEntryTag(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE entry_tags SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       },
-      softDeleteByEntry: async (entryId, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+      softDeleteByEntry: async (
+        entryId,
+        deletedAt = new Date().toISOString()
+      ) => {
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE entry_tags SET deleted_at = ?, updated_at = ? WHERE entry_id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, entryId);
+          .run([deletedAt, deletedAt, entryId]);
         return info.changes;
       }
     };
 
-    const insertCustomFieldStmt = this.db.prepare(`
-      INSERT INTO custom_fields (
-        id, collection_id, key, label, field_type, config, sort_order,
-        created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @collection_id, @key, @label, @field_type, @config, @sort_order,
-        @created_at, @updated_at, @deleted_at
-      )
-    `);
-    const updateCustomFieldStmt = this.db.prepare(`
-      UPDATE custom_fields SET
-        collection_id = @collection_id, key = @key, label = @label,
-        field_type = @field_type, config = @config, sort_order = @sort_order,
-        created_at = @created_at, updated_at = @updated_at, deleted_at = @deleted_at
-      WHERE id = @id
-    `);
-
     this.customFields = {
       getById: async (id, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(
             `SELECT * FROM custom_fields WHERE id = ?${activeClause(options)}`
           )
-          .get(id) as SqliteCustomFieldRow | undefined;
+          .get<SqliteCustomFieldRow>([id]);
         return row ? fromSqliteCustomField(row) : undefined;
       },
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM custom_fields${activeWhere(options)}`)
-          .all() as SqliteCustomFieldRow[];
+          .all<SqliteCustomFieldRow>();
         return rows.map(fromSqliteCustomField);
       },
       listByCollection: async (collectionId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM custom_fields WHERE collection_id = ?${activeClause(options)} ORDER BY sort_order ASC`
           )
-          .all(collectionId) as SqliteCustomFieldRow[];
+          .all<SqliteCustomFieldRow>([collectionId]);
         return rows.map(fromSqliteCustomField);
       },
       create: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteCustomField(entity);
-        insertCustomFieldStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO custom_fields (
+              id, collection_id, key, label, field_type, config, sort_order,
+              created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(customFieldValues(row));
         return fromSqliteCustomField(row);
       },
       update: async (entity) => {
+        await this.ensureSchema();
         const row = toSqliteCustomField(entity);
-        const info = updateCustomFieldStmt.run(row);
+        const info = await this.connection
+          .prepare(`
+            UPDATE custom_fields SET
+              collection_id = ?, key = ?, label = ?,
+              field_type = ?, config = ?, sort_order = ?,
+              created_at = ?, updated_at = ?, deleted_at = ?
+            WHERE id = ?
+          `)
+          .run([
+            row.collection_id,
+            row.key,
+            row.label,
+            row.field_type,
+            row.config,
+            row.sort_order,
+            row.created_at,
+            row.updated_at,
+            row.deleted_at,
+            row.id
+          ]);
         if (info.changes === 0) {
           throw new Error(`CustomField not found: ${row.id}`);
         }
         return fromSqliteCustomField(row);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE custom_fields SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       }
     };
 
-    const upsertFieldValueStmt = this.db.prepare(`
+    const upsertFieldValueSql = `
       INSERT INTO field_values (
         id, entry_id, field_id, value_json, created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @entry_id, @field_id, @value_json, @created_at, @updated_at, @deleted_at
-      )
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         entry_id = excluded.entry_id, field_id = excluded.field_id,
         value_json = excluded.value_json, created_at = excluded.created_at,
         updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
-    `);
+    `;
 
     this.fieldValues = {
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM field_values${activeWhere(options)}`)
-          .all() as SqliteFieldValueRow[];
+          .all<SqliteFieldValueRow>();
         return rows.map(fromSqliteFieldValue);
       },
       listByEntry: async (entryId, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM field_values WHERE entry_id = ?${activeClause(options)}`
           )
-          .all(entryId) as SqliteFieldValueRow[];
+          .all<SqliteFieldValueRow>([entryId]);
         return rows.map(fromSqliteFieldValue);
       },
       upsert: async (fieldValue) => {
+        await this.ensureSchema();
         const parsedRow = toSqliteFieldValue(fieldValue);
-        const existing = this.db
+        const existing = await this.connection
           .prepare(
             "SELECT * FROM field_values WHERE entry_id = ? AND field_id = ?"
           )
-          .get(parsedRow.entry_id, parsedRow.field_id) as
-          | SqliteFieldValueRow
-          | undefined;
+          .get<SqliteFieldValueRow>([parsedRow.entry_id, parsedRow.field_id]);
         if (existing && existing.id !== parsedRow.id) {
           const merged: FieldValue = {
             ...fromSqliteFieldValue(parsedRow),
@@ -967,48 +1385,56 @@ export class SqliteRepositories implements Repositories {
             createdAt: existing.created_at
           };
           const mergedRow = toSqliteFieldValue(merged);
-          upsertFieldValueStmt.run(mergedRow);
+          await this.connection
+            .prepare(upsertFieldValueSql)
+            .run(fieldValueValues(mergedRow));
           return fromSqliteFieldValue(mergedRow);
         }
-        upsertFieldValueStmt.run(parsedRow);
+        await this.connection
+          .prepare(upsertFieldValueSql)
+          .run(fieldValueValues(parsedRow));
         return fromSqliteFieldValue(parsedRow);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE field_values SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       },
-      softDeleteByEntry: async (entryId, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+      softDeleteByEntry: async (
+        entryId,
+        deletedAt = new Date().toISOString()
+      ) => {
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE field_values SET deleted_at = ?, updated_at = ? WHERE entry_id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, entryId);
+          .run([deletedAt, deletedAt, entryId]);
         return info.changes;
       }
     };
 
-    const upsertTranslationStmt = this.db.prepare(`
+    const upsertTranslationSql = `
       INSERT INTO translations (
         id, owner_type, owner_id, field, locale, text, created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @owner_type, @owner_id, @field, @locale, @text, @created_at, @updated_at, @deleted_at
-      )
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         owner_type = excluded.owner_type, owner_id = excluded.owner_id,
         field = excluded.field, locale = excluded.locale, text = excluded.text,
         created_at = excluded.created_at, updated_at = excluded.updated_at,
         deleted_at = excluded.deleted_at
-    `);
+    `;
 
     this.translations = {
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM translations${activeWhere(options)}`)
-          .all() as SqliteTranslationRow[];
+          .all<SqliteTranslationRow>();
         return rows.map(fromSqliteTranslation);
       },
       listByOwner: async (
@@ -1016,25 +1442,27 @@ export class SqliteRepositories implements Repositories {
         ownerId: string,
         options?: ListOptions
       ) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM translations WHERE owner_type = ? AND owner_id = ?${activeClause(options)}`
           )
-          .all(ownerType, ownerId) as SqliteTranslationRow[];
+          .all<SqliteTranslationRow>([ownerType, ownerId]);
         return rows.map(fromSqliteTranslation);
       },
       upsert: async (translation) => {
+        await this.ensureSchema();
         const parsedRow = toSqliteTranslation(translation);
-        const existing = this.db
+        const existing = await this.connection
           .prepare(
             "SELECT * FROM translations WHERE owner_type = ? AND owner_id = ? AND field = ? AND locale = ?"
           )
-          .get(
+          .get<SqliteTranslationRow>([
             parsedRow.owner_type,
             parsedRow.owner_id,
             parsedRow.field,
             parsedRow.locale
-          ) as SqliteTranslationRow | undefined;
+          ]);
         if (existing && existing.id !== parsedRow.id) {
           const merged: Translation = {
             ...fromSqliteTranslation(parsedRow),
@@ -1042,49 +1470,46 @@ export class SqliteRepositories implements Repositories {
             createdAt: existing.created_at
           };
           const mergedRow = toSqliteTranslation(merged);
-          upsertTranslationStmt.run(mergedRow);
+          await this.connection
+            .prepare(upsertTranslationSql)
+            .run(translationValues(mergedRow));
           return fromSqliteTranslation(mergedRow);
         }
-        upsertTranslationStmt.run(parsedRow);
+        await this.connection
+          .prepare(upsertTranslationSql)
+          .run(translationValues(parsedRow));
         return fromSqliteTranslation(parsedRow);
       },
       softDelete: async (id, deletedAt = new Date().toISOString()) => {
-        const info = this.db
+        await this.ensureSchema();
+        const info = await this.connection
           .prepare(
             "UPDATE translations SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
           )
-          .run(deletedAt, deletedAt, id);
+          .run([deletedAt, deletedAt, id]);
         return info.changes > 0;
       }
     };
 
-    const upsertCatalogTemplateStmt = this.db.prepare(`
+    const upsertTemplateSql = `
       INSERT INTO catalog_templates (
         id, template_id, template_version, title, source_name, source_url,
         license, attribution, retrieved_at, created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @template_id, @template_version, @title, @source_name, @source_url,
-        @license, @attribution, @retrieved_at, @created_at, @updated_at, @deleted_at
-      )
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         template_id = excluded.template_id, template_version = excluded.template_version,
         title = excluded.title, source_name = excluded.source_name, source_url = excluded.source_url,
         license = excluded.license, attribution = excluded.attribution,
         retrieved_at = excluded.retrieved_at, created_at = excluded.created_at,
         updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
-    `);
-    const upsertCatalogTemplateEntryStmt = this.db.prepare(`
+    `;
+    const upsertTemplateEntrySql = `
       INSERT INTO catalog_template_entries (
         id, template_id, template_version, template_entry_id, title, description,
         country_code, latitude, longitude, address, suggested_checkin_radius_meters,
         official_url, source_name, source_url, license, attribution, retrieved_at,
         sort_order, created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @template_id, @template_version, @template_entry_id, @title, @description,
-        @country_code, @latitude, @longitude, @address, @suggested_checkin_radius_meters,
-        @official_url, @source_name, @source_url, @license, @attribution, @retrieved_at,
-        @sort_order, @created_at, @updated_at, @deleted_at
-      )
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         template_id = excluded.template_id, template_version = excluded.template_version,
         template_entry_id = excluded.template_entry_id, title = excluded.title,
@@ -1096,108 +1521,109 @@ export class SqliteRepositories implements Repositories {
         attribution = excluded.attribution, retrieved_at = excluded.retrieved_at,
         sort_order = excluded.sort_order, created_at = excluded.created_at,
         updated_at = excluded.updated_at, deleted_at = excluded.deleted_at
-    `);
+    `;
 
     this.catalogTemplates = {
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(`SELECT * FROM catalog_templates${activeWhere(options)}`)
-          .all() as SqliteCatalogTemplateRow[];
+          .all<SqliteCatalogTemplateRow>();
         return rows.map(fromSqliteCatalogTemplate);
       },
       getByTemplateVersion: async (templateId, templateVersion, options) => {
-        const row = this.db
+        await this.ensureSchema();
+        const row = await this.connection
           .prepare(
             `SELECT * FROM catalog_templates WHERE template_id = ? AND template_version = ?${activeClause(options)}`
           )
-          .get(templateId, templateVersion) as
-          | SqliteCatalogTemplateRow
-          | undefined;
+          .get<SqliteCatalogTemplateRow>([templateId, templateVersion]);
         return row ? fromSqliteCatalogTemplate(row) : undefined;
       },
       upsert: async (template) => {
+        await this.ensureSchema();
         const row = toSqliteCatalogTemplate(template);
-        const existing = this.db
+        const existing = await this.connection
           .prepare(
             "SELECT id FROM catalog_templates WHERE template_id = ? AND template_version = ?"
           )
-          .get(row.template_id, row.template_version) as
-          | { id: string }
-          | undefined;
+          .get<{ id: string }>([row.template_id, row.template_version]);
         if (existing && existing.id !== row.id) {
-          this.db
+          await this.connection
             .prepare("DELETE FROM catalog_templates WHERE id = ?")
-            .run(existing.id);
+            .run([existing.id]);
         }
-        upsertCatalogTemplateStmt.run(row);
+        await this.connection
+          .prepare(upsertTemplateSql)
+          .run(catalogTemplateValues(row));
         return fromSqliteCatalogTemplate(row);
       },
       listEntries: async (templateId, templateVersion, options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM catalog_template_entries WHERE template_id = ? AND template_version = ?${activeClause(options)} ORDER BY sort_order ASC`
           )
-          .all(templateId, templateVersion) as SqliteCatalogTemplateEntryRow[];
+          .all<SqliteCatalogTemplateEntryRow>([templateId, templateVersion]);
         return rows.map(fromSqliteCatalogTemplateEntry);
       },
       upsertEntries: async (entries) => {
+        await this.ensureSchema();
         const rows = entries.map(toSqliteCatalogTemplateEntry);
         await this.runTransaction(async () => {
           for (const row of rows) {
-            const existing = this.db
+            const existing = await this.connection
               .prepare(
                 "SELECT id FROM catalog_template_entries WHERE template_id = ? AND template_version = ? AND template_entry_id = ?"
               )
-              .get(
+              .get<{ id: string }>([
                 row.template_id,
                 row.template_version,
                 row.template_entry_id
-              ) as { id: string } | undefined;
+              ]);
             if (existing && existing.id !== row.id) {
-              this.db
+              await this.connection
                 .prepare("DELETE FROM catalog_template_entries WHERE id = ?")
-                .run(existing.id);
+                .run([existing.id]);
             }
-            upsertCatalogTemplateEntryStmt.run(row);
+            await this.connection
+              .prepare(upsertTemplateEntrySql)
+              .run(catalogTemplateEntryValues(row));
           }
         });
       }
     };
 
-    const insertBackupHistoryStmt = this.db.prepare(`
-      INSERT INTO backup_history (
-        id, kind, format_version, schema_version, file_name, item_counts,
-        created_at, updated_at, deleted_at
-      ) VALUES (
-        @id, @kind, @format_version, @schema_version, @file_name, @item_counts,
-        @created_at, @updated_at, @deleted_at
-      )
-    `);
-
     this.backupHistory = {
       list: async (options) => {
-        const rows = this.db
+        await this.ensureSchema();
+        const rows = await this.connection
           .prepare(
             `SELECT * FROM backup_history${activeWhere(options)} ORDER BY created_at DESC`
           )
-          .all() as SqliteBackupHistoryRow[];
+          .all<SqliteBackupHistoryRow>();
         return rows.map(fromSqliteBackupHistory);
       },
       create: async (record) => {
+        await this.ensureSchema();
         const row = toSqliteBackupHistory(record);
-        insertBackupHistoryStmt.run(row);
+        await this.connection
+          .prepare(`
+            INSERT INTO backup_history (
+              id, kind, format_version, schema_version, file_name, item_counts,
+              created_at, updated_at, deleted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `)
+          .run(backupHistoryValues(row));
         return fromSqliteBackupHistory(row);
       }
     };
 
-    const upsertAppSettingsStmt = this.db.prepare(`
+    const upsertAppSettingsSql = `
       INSERT INTO app_settings (
         id, schema_version, default_checkin_radius_meters, default_accuracy_meters,
         ui_locale, last_backup_at, created_at, updated_at
-      ) VALUES (
-        @id, @schema_version, @default_checkin_radius_meters, @default_accuracy_meters,
-        @ui_locale, @last_backup_at, @created_at, @updated_at
-      )
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         schema_version = excluded.schema_version,
         default_checkin_radius_meters = excluded.default_checkin_radius_meters,
@@ -1206,20 +1632,21 @@ export class SqliteRepositories implements Repositories {
         last_backup_at = excluded.last_backup_at,
         created_at = excluded.created_at,
         updated_at = excluded.updated_at
-    `);
+    `;
 
     this.settings = {
       get: async () => {
-        const existing = this.db
+        await this.ensureSchema();
+        const existing = await this.connection
           .prepare("SELECT * FROM app_settings WHERE id = ?")
-          .get(APP_SETTINGS_ID) as SqliteAppSettingsRow | undefined;
+          .get<SqliteAppSettingsRow>([APP_SETTINGS_ID]);
         if (existing) {
           return fromSqliteAppSettings(existing);
         }
         await this.initialize();
-        const initialized = this.db
+        const initialized = await this.connection
           .prepare("SELECT * FROM app_settings WHERE id = ?")
-          .get(APP_SETTINGS_ID) as SqliteAppSettingsRow | undefined;
+          .get<SqliteAppSettingsRow>([APP_SETTINGS_ID]);
         if (!initialized) {
           throw new Error("Failed to initialize singleton appSettings");
         }
@@ -1234,34 +1661,50 @@ export class SqliteRepositories implements Repositories {
           createdAt: current.createdAt,
           updatedAt
         } as AppSettings);
-        upsertAppSettingsStmt.run(nextRow);
+        await this.connection
+          .prepare(upsertAppSettingsSql)
+          .run(appSettingsValues(nextRow));
         return fromSqliteAppSettings(nextRow);
       }
     };
   }
 
-  private listAppliedMigrationsSync(): SchemaMigrationRecord[] {
-    const rows = this.db
+  private async ensureSchema(): Promise<void> {
+    if (this.schemaReady) {
+      return;
+    }
+    if (typeof this.connection.open === "function") {
+      await this.connection.open();
+    }
+    await this.connection.pragma("foreign_keys = ON");
+    await this.connection.exec(SQLITE_DDL_V1);
+    this.schemaReady = true;
+  }
+
+  private async listAppliedMigrations(): Promise<SchemaMigrationRecord[]> {
+    await this.ensureSchema();
+    const rows = await this.connection
       .prepare(
         "SELECT version, applied_at FROM schema_migrations ORDER BY version ASC"
       )
-      .all() as Array<{ version: number; applied_at: string }>;
+      .all<{ version: number; applied_at: string }>();
     return rows.map((r) => ({ version: r.version, appliedAt: r.applied_at }));
   }
 
   async runMigrations(
     now: ISODateTime = new Date().toISOString()
   ): Promise<MigrationRunResult> {
+    await this.ensureSchema();
     return this.runTransaction(async () =>
       runSchemaMigrations(
         {
-          listAppliedMigrations: async () => this.listAppliedMigrationsSync(),
+          listAppliedMigrations: () => this.listAppliedMigrations(),
           recordMigration: async (record) => {
-            this.db
+            await this.connection
               .prepare(
                 "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)"
               )
-              .run(record.version, record.appliedAt);
+              .run([record.version, record.appliedAt]);
           }
         },
         { now }
@@ -1270,44 +1713,42 @@ export class SqliteRepositories implements Repositories {
   }
 
   async initialize(): Promise<void> {
+    await this.ensureSchema();
     const now = new Date().toISOString();
     await this.runTransaction(async () => {
       await runSchemaMigrations(
         {
-          listAppliedMigrations: async () => this.listAppliedMigrationsSync(),
+          listAppliedMigrations: () => this.listAppliedMigrations(),
           recordMigration: async (record) => {
-            this.db
+            await this.connection
               .prepare(
                 "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)"
               )
-              .run(record.version, record.appliedAt);
+              .run([record.version, record.appliedAt]);
           }
         },
         { now }
       );
 
-      const existing = this.db
+      const existing = await this.connection
         .prepare("SELECT id FROM app_settings WHERE id = ?")
-        .get(APP_SETTINGS_ID) as { id: string } | undefined;
+        .get<{ id: string }>([APP_SETTINGS_ID]);
       if (!existing) {
         const row = toSqliteAppSettings(createDefaultAppSettings(now));
-        this.db
+        await this.connection
           .prepare(`
             INSERT INTO app_settings (
               id, schema_version, default_checkin_radius_meters, default_accuracy_meters,
               ui_locale, last_backup_at, created_at, updated_at
-            ) VALUES (
-              @id, @schema_version, @default_checkin_radius_meters, @default_accuracy_meters,
-              @ui_locale, @last_backup_at, @created_at, @updated_at
-            )
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           `)
-          .run(row);
+          .run(appSettingsValues(row));
       }
     });
   }
 
   async getSchemaVersion(): Promise<number> {
-    const migrations = this.listAppliedMigrationsSync();
+    const migrations = await this.listAppliedMigrations();
     if (migrations.length === 0) {
       await this.initialize();
       return SCHEMA_VERSION;
@@ -1319,32 +1760,31 @@ export class SqliteRepositories implements Repositories {
   }
 
   async runTransaction<T>(fn: () => Promise<T>): Promise<T> {
+    await this.ensureSchema();
     const isOuter = this.txDepth === 0;
     const savepointName = `sp_${this.txDepth}`;
     this.txDepth += 1;
 
     if (isOuter) {
-      this.db.exec("BEGIN IMMEDIATE");
+      await this.connection.beginTransaction();
     } else {
-      this.db.exec(`SAVEPOINT ${savepointName}`);
+      await this.connection.savepoint(savepointName);
     }
 
     try {
       const result = await fn();
       if (isOuter) {
-        this.db.exec("COMMIT");
+        await this.connection.commitTransaction();
       } else {
-        this.db.exec(`RELEASE SAVEPOINT ${savepointName}`);
+        await this.connection.releaseSavepoint(savepointName);
       }
       return result;
     } catch (error) {
       if (isOuter) {
-        if (this.db.inTransaction) {
-          this.db.exec("ROLLBACK");
-        }
+        await this.connection.rollbackTransaction();
       } else {
-        this.db.exec(`ROLLBACK TO SAVEPOINT ${savepointName}`);
-        this.db.exec(`RELEASE SAVEPOINT ${savepointName}`);
+        await this.connection.rollbackToSavepoint(savepointName);
+        await this.connection.releaseSavepoint(savepointName);
       }
       throw error;
     } finally {
@@ -1354,14 +1794,12 @@ export class SqliteRepositories implements Repositories {
 
   async exportSnapshot(options: ListOptions = {}): Promise<DatabaseSnapshot> {
     await this.initialize();
-    const appSettings = (
-      this.db.prepare("SELECT * FROM app_settings").all() as SqliteAppSettingsRow[]
-    ).map(fromSqliteAppSettings);
-    const catalogTemplateEntries = (
-      this.db
-        .prepare(`SELECT * FROM catalog_template_entries${activeWhere(options)}`)
-        .all() as SqliteCatalogTemplateEntryRow[]
-    ).map(fromSqliteCatalogTemplateEntry);
+    const appSettingsRows = await this.connection
+      .prepare("SELECT * FROM app_settings")
+      .all<SqliteAppSettingsRow>();
+    const catalogTemplateEntryRows = await this.connection
+      .prepare(`SELECT * FROM catalog_template_entries${activeWhere(options)}`)
+      .all<SqliteCatalogTemplateEntryRow>();
 
     const [
       collections,
@@ -1398,7 +1836,7 @@ export class SqliteRepositories implements Repositories {
     ]);
 
     return {
-      appSettings,
+      appSettings: appSettingsRows.map(fromSqliteAppSettings),
       collections,
       places,
       collectionEntries,
@@ -1413,12 +1851,15 @@ export class SqliteRepositories implements Repositories {
       fieldValues,
       translations,
       catalogTemplates,
-      catalogTemplateEntries,
+      catalogTemplateEntries: catalogTemplateEntryRows.map(
+        fromSqliteCatalogTemplateEntry
+      ),
       backupHistory
     };
   }
 
   async replaceAllData(snapshot: DatabaseSnapshot): Promise<void> {
+    await this.ensureSchema();
     const report = validateDatabaseSnapshot(snapshot);
     if (!report.ok) {
       const details = report.issues.map((i) => i.message).join("; ");
@@ -1428,7 +1869,9 @@ export class SqliteRepositories implements Repositories {
     const parsedSettings = snapshot.appSettings.map(toSqliteAppSettings);
     const parsedCollections = snapshot.collections.map(toSqliteCollection);
     const parsedPlaces = snapshot.places.map(toSqlitePlace);
-    const parsedEntries = snapshot.collectionEntries.map(toSqliteCollectionEntry);
+    const parsedEntries = snapshot.collectionEntries.map(
+      toSqliteCollectionEntry
+    );
     const parsedVisits = snapshot.visits.map(toSqliteVisit);
     const parsedMedia = snapshot.media.map(toSqliteMedia);
     const parsedEntryMedia = snapshot.entryMedia.map(toSqliteEntryMedia);
@@ -1439,26 +1882,30 @@ export class SqliteRepositories implements Repositories {
     const parsedCustomFields = snapshot.customFields.map(toSqliteCustomField);
     const parsedFieldValues = snapshot.fieldValues.map(toSqliteFieldValue);
     const parsedTranslations = snapshot.translations.map(toSqliteTranslation);
-    const parsedTemplates = snapshot.catalogTemplates.map(toSqliteCatalogTemplate);
+    const parsedTemplates = snapshot.catalogTemplates.map(
+      toSqliteCatalogTemplate
+    );
     const parsedTemplateEntries = snapshot.catalogTemplateEntries.map(
       toSqliteCatalogTemplateEntry
     );
-    const parsedBackupHistory = snapshot.backupHistory.map(toSqliteBackupHistory);
+    const parsedBackupHistory = snapshot.backupHistory.map(
+      toSqliteBackupHistory
+    );
 
     await this.runTransaction(async () => {
-      const migration = this.db
+      const migration = await this.connection
         .prepare("SELECT version FROM schema_migrations WHERE version = ?")
-        .get(SCHEMA_VERSION) as { version: number } | undefined;
+        .get<{ version: number }>([SCHEMA_VERSION]);
       if (!migration) {
-        this.db
+        await this.connection
           .prepare(
             "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)"
           )
-          .run(SCHEMA_VERSION, new Date().toISOString());
+          .run([SCHEMA_VERSION, new Date().toISOString()]);
       }
 
       // Delete children before parents to satisfy PRAGMA foreign_keys = ON
-      this.db.exec(`
+      await this.connection.exec(`
         DELETE FROM visit_media;
         DELETE FROM entry_media;
         DELETE FROM entry_tags;
@@ -1480,190 +1927,186 @@ export class SqliteRepositories implements Repositories {
       `);
 
       // Insert parents before children to satisfy PRAGMA foreign_keys = ON
-      const insertSettings = this.db.prepare(`
+      const insertSettings = this.connection.prepare(`
         INSERT INTO app_settings (
           id, schema_version, default_checkin_radius_meters, default_accuracy_meters,
           ui_locale, last_backup_at, created_at, updated_at
-        ) VALUES (
-          @id, @schema_version, @default_checkin_radius_meters, @default_accuracy_meters,
-          @ui_locale, @last_backup_at, @created_at, @updated_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedSettings) insertSettings.run(row);
+      for (const row of parsedSettings) {
+        await insertSettings.run(appSettingsValues(row));
+      }
 
-      // Two-pass category insert handles arbitrary self-referencing parent_id trees cleanly
-      const insertCategoryNoParent = this.db.prepare(`
+      const insertCategoryNoParent = this.connection.prepare(`
         INSERT INTO categories (id, name, parent_id, icon, created_at, updated_at, deleted_at)
-        VALUES (@id, @name, NULL, @icon, @created_at, @updated_at, @deleted_at)
+        VALUES (?, ?, NULL, ?, ?, ?, ?)
       `);
-      const setCategoryParent = this.db.prepare(
-        "UPDATE categories SET parent_id = @parent_id WHERE id = @id"
+      const setCategoryParent = this.connection.prepare(
+        "UPDATE categories SET parent_id = ? WHERE id = ?"
       );
-      for (const row of parsedCategories) insertCategoryNoParent.run(row);
+      for (const row of parsedCategories) {
+        await insertCategoryNoParent.run([
+          row.id,
+          row.name,
+          row.icon,
+          row.created_at,
+          row.updated_at,
+          row.deleted_at
+        ]);
+      }
       for (const row of parsedCategories) {
         if (row.parent_id !== null) {
-          setCategoryParent.run({ id: row.id, parent_id: row.parent_id });
+          await setCategoryParent.run([row.parent_id, row.id]);
         }
       }
 
-      const insertTag = this.db.prepare(`
+      const insertTag = this.connection.prepare(`
         INSERT INTO tags (id, name, color, created_at, updated_at, deleted_at)
-        VALUES (@id, @name, @color, @created_at, @updated_at, @deleted_at)
+        VALUES (?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedTags) insertTag.run(row);
+      for (const row of parsedTags) {
+        await insertTag.run(tagValues(row));
+      }
 
-      const insertPlace = this.db.prepare(`
+      const insertPlace = this.connection.prepare(`
         INSERT INTO places (
           id, name, country_code, latitude, longitude, address, timezone,
           created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @name, @country_code, @latitude, @longitude, @address, @timezone,
-          @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedPlaces) insertPlace.run(row);
+      for (const row of parsedPlaces) {
+        await insertPlace.run(placeValues(row));
+      }
 
-      const insertMedia = this.db.prepare(`
+      const insertMedia = this.connection.prepare(`
         INSERT INTO media (
           id, kind, mime_type, storage_key, size_bytes, sha256,
           width, height, taken_at, exif_stripped, created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @kind, @mime_type, @storage_key, @size_bytes, @sha256,
-          @width, @height, @taken_at, @exif_stripped, @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedMedia) insertMedia.run(row);
+      for (const row of parsedMedia) {
+        await insertMedia.run(mediaValues(row));
+      }
 
-      const insertCollection = this.db.prepare(`
+      const insertCollection = this.connection.prepare(`
         INSERT INTO collections (
           id, name, description, collection_type, category_id,
           template_id, template_version, completion_statuses, visibility,
           cover_media_id, created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @name, @description, @collection_type, @category_id,
-          @template_id, @template_version, @completion_statuses, @visibility,
-          @cover_media_id, @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedCollections) insertCollection.run(row);
+      for (const row of parsedCollections) {
+        await insertCollection.run(collectionValues(row));
+      }
 
-      const insertEntry = this.db.prepare(`
+      const insertEntry = this.connection.prepare(`
         INSERT INTO collection_entries (
           id, collection_id, place_id, title, description, status, attributes,
           sort_order, checkin_radius_meters, template_id, template_entry_id,
           template_version, is_user_modified, user_modified_fields, user_modified_at,
           created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @collection_id, @place_id, @title, @description, @status, @attributes,
-          @sort_order, @checkin_radius_meters, @template_id, @template_entry_id,
-          @template_version, @is_user_modified, @user_modified_fields, @user_modified_at,
-          @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedEntries) insertEntry.run(row);
+      for (const row of parsedEntries) {
+        await insertEntry.run(entryValues(row));
+      }
 
-      const insertVisit = this.db.prepare(`
+      const insertVisit = this.connection.prepare(`
         INSERT INTO visits (
           id, entry_id, visited_at, timezone, checkin_method,
           latitude, longitude, accuracy, distance_to_target, notes, rating,
           created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @entry_id, @visited_at, @timezone, @checkin_method,
-          @latitude, @longitude, @accuracy, @distance_to_target, @notes, @rating,
-          @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedVisits) insertVisit.run(row);
+      for (const row of parsedVisits) {
+        await insertVisit.run(visitValues(row));
+      }
 
-      const insertEntryMedia = this.db.prepare(`
+      const insertEntryMedia = this.connection.prepare(`
         INSERT INTO entry_media (
           id, entry_id, media_id, sort_order, is_cover, created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @entry_id, @media_id, @sort_order, @is_cover, @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedEntryMedia) insertEntryMedia.run(row);
+      for (const row of parsedEntryMedia) {
+        await insertEntryMedia.run(entryMediaValues(row));
+      }
 
-      const insertVisitMedia = this.db.prepare(`
+      const insertVisitMedia = this.connection.prepare(`
         INSERT INTO visit_media (
           id, visit_id, media_id, sort_order, created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @visit_id, @media_id, @sort_order, @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedVisitMedia) insertVisitMedia.run(row);
+      for (const row of parsedVisitMedia) {
+        await insertVisitMedia.run(visitMediaValues(row));
+      }
 
-      const insertEntryTag = this.db.prepare(`
+      const insertEntryTag = this.connection.prepare(`
         INSERT INTO entry_tags (id, entry_id, tag_id, created_at, updated_at, deleted_at)
-        VALUES (@id, @entry_id, @tag_id, @created_at, @updated_at, @deleted_at)
+        VALUES (?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedEntryTags) insertEntryTag.run(row);
+      for (const row of parsedEntryTags) {
+        await insertEntryTag.run(entryTagValues(row));
+      }
 
-      const insertCustomField = this.db.prepare(`
+      const insertCustomField = this.connection.prepare(`
         INSERT INTO custom_fields (
           id, collection_id, key, label, field_type, config, sort_order,
           created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @collection_id, @key, @label, @field_type, @config, @sort_order,
-          @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedCustomFields) insertCustomField.run(row);
+      for (const row of parsedCustomFields) {
+        await insertCustomField.run(customFieldValues(row));
+      }
 
-      const insertFieldValue = this.db.prepare(`
+      const insertFieldValue = this.connection.prepare(`
         INSERT INTO field_values (
           id, entry_id, field_id, value_json, created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @entry_id, @field_id, @value_json, @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedFieldValues) insertFieldValue.run(row);
+      for (const row of parsedFieldValues) {
+        await insertFieldValue.run(fieldValueValues(row));
+      }
 
-      const insertTranslation = this.db.prepare(`
+      const insertTranslation = this.connection.prepare(`
         INSERT INTO translations (
           id, owner_type, owner_id, field, locale, text, created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @owner_type, @owner_id, @field, @locale, @text, @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedTranslations) insertTranslation.run(row);
+      for (const row of parsedTranslations) {
+        await insertTranslation.run(translationValues(row));
+      }
 
-      const insertTemplate = this.db.prepare(`
+      const insertTemplate = this.connection.prepare(`
         INSERT INTO catalog_templates (
           id, template_id, template_version, title, source_name, source_url,
           license, attribution, retrieved_at, created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @template_id, @template_version, @title, @source_name, @source_url,
-          @license, @attribution, @retrieved_at, @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedTemplates) insertTemplate.run(row);
+      for (const row of parsedTemplates) {
+        await insertTemplate.run(catalogTemplateValues(row));
+      }
 
-      const insertTemplateEntry = this.db.prepare(`
+      const insertTemplateEntry = this.connection.prepare(`
         INSERT INTO catalog_template_entries (
           id, template_id, template_version, template_entry_id, title, description,
           country_code, latitude, longitude, address, suggested_checkin_radius_meters,
           official_url, source_name, source_url, license, attribution, retrieved_at,
           sort_order, created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @template_id, @template_version, @template_entry_id, @title, @description,
-          @country_code, @latitude, @longitude, @address, @suggested_checkin_radius_meters,
-          @official_url, @source_name, @source_url, @license, @attribution, @retrieved_at,
-          @sort_order, @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedTemplateEntries) insertTemplateEntry.run(row);
+      for (const row of parsedTemplateEntries) {
+        await insertTemplateEntry.run(catalogTemplateEntryValues(row));
+      }
 
-      const insertBackupHistory = this.db.prepare(`
+      const insertBackupHistory = this.connection.prepare(`
         INSERT INTO backup_history (
           id, kind, format_version, schema_version, file_name, item_counts,
           created_at, updated_at, deleted_at
-        ) VALUES (
-          @id, @kind, @format_version, @schema_version, @file_name, @item_counts,
-          @created_at, @updated_at, @deleted_at
-        )
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
-      for (const row of parsedBackupHistory) insertBackupHistory.run(row);
+      for (const row of parsedBackupHistory) {
+        await insertBackupHistory.run(backupHistoryValues(row));
+      }
     });
   }
 
@@ -1675,14 +2118,6 @@ export class SqliteRepositories implements Repositories {
   }
 
   async close(): Promise<void> {
-    if (this.db.open) {
-      this.db.close();
-    }
+    await this.connection.close();
   }
-}
-
-export function createSqliteRepositories(
-  options?: SqliteRepositoriesOptions
-): SqliteRepositories {
-  return new SqliteRepositories(options);
 }

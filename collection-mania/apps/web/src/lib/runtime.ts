@@ -8,8 +8,9 @@ import {
 import { GpsCheckinError } from "@collection-mania/core";
 import {
   createDexieRepositories,
-  type DexieRepositories
+  type Repositories
 } from "@collection-mania/database";
+import { createCapacitorSqliteRepositories } from "@collection-mania/database/capacitor-sqlite";
 import type { MessageKey } from "@collection-mania/i18n";
 import {
   CapacitorGeolocationProvider,
@@ -20,8 +21,10 @@ import {
 import {
   IndexedDbBlobStore,
   createMediaService,
+  type BlobStore,
   type MediaService
 } from "@collection-mania/media";
+import { CapacitorFilesystemBlobStore } from "@collection-mania/media/capacitor-blob-store";
 import { createUseCases, type UseCases } from "@collection-mania/usecases";
 import {
   createBackupFileExportAdapter,
@@ -29,25 +32,35 @@ import {
   triggerBrowserDownload,
   type BackupFileExportAdapter
 } from "./backup-export-adapter";
+import {
+  bootstrapRuntimeStorage,
+  type RuntimeStorageEngine
+} from "./native-storage-bootstrap";
 
 export interface ClientRuntime {
-  repos: DexieRepositories;
-  blobStore: IndexedDbBlobStore;
+  repos: Repositories;
+  blobStore: BlobStore;
   mediaService: MediaService;
   locationProvider: LocationProvider;
   useCases: UseCases;
   backupService: BackupService;
   backupExportAdapter: BackupFileExportAdapter;
   isNativePlatform: boolean;
+  storageEngine: RuntimeStorageEngine;
+  migratedFromDexie: boolean;
+  storageMigrationError?: string;
   persistentStorageGranted: boolean | null;
 }
 
 let runtimePromise: Promise<ClientRuntime> | null = null;
 
 /**
- * Lazily initializes the client-only Local-First runtime
- * (IndexedDB + Dexie + BlobStore + platform-appropriate Geolocation & Backup Export adapters).
- * Never invoked during static export prerender.
+ * Lazily initializes the client-only Local-First runtime:
+ * - Web / PWA: Dexie + IndexedDbBlobStore + WebGeolocationProvider + browser download.
+ * - Capacitor Native: Capacitor SQLite + CapacitorFilesystemBlobStore + CapacitorGeolocationProvider
+ *   + Filesystem/Share export (with automatic safe `.collectbox` migration if prior Dexie data exists).
+ *
+ * Never invoked during static export prerender; never imports `better-sqlite3` or `node:fs`.
  */
 export function getClientRuntime(): Promise<ClientRuntime> {
   if (typeof window === "undefined") {
@@ -58,43 +71,64 @@ export function getClientRuntime(): Promise<ClientRuntime> {
 
   if (!runtimePromise) {
     runtimePromise = (async () => {
-      const repos = createDexieRepositories();
-      await repos.initialize();
-
       const isNativePlatform = isCapacitorNativePlatform();
-      const blobStore = new IndexedDbBlobStore();
-      const mediaService = createMediaService({ repos, blobStore });
+      const storage = await bootstrapRuntimeStorage({
+        isNative: isNativePlatform,
+        createDexie: () => ({
+          repos: createDexieRepositories(),
+          blobStore: new IndexedDbBlobStore()
+        }),
+        createSqlite: () => ({
+          repos: createCapacitorSqliteRepositories(),
+          blobStore: new CapacitorFilesystemBlobStore()
+        })
+      });
+
+      const mediaService = createMediaService({
+        repos: storage.repos,
+        blobStore: storage.blobStore
+      });
       const locationProvider: LocationProvider = isNativePlatform
         ? new CapacitorGeolocationProvider()
         : new WebGeolocationProvider();
       const useCases = createUseCases({
-        repos,
+        repos: storage.repos,
         mediaService,
         locationProvider
       });
-      const backupService = createBackupService({ repos, blobStore });
+      const backupService = createBackupService({
+        repos: storage.repos,
+        blobStore: storage.blobStore
+      });
       const backupExportAdapter = createBackupFileExportAdapter({
         isNative: isNativePlatform
       });
 
       let persistentStorageGranted: boolean | null = null;
-      try {
-        if (navigator.storage?.persist) {
-          persistentStorageGranted = await navigator.storage.persist();
+      if (!isNativePlatform) {
+        try {
+          if (navigator.storage?.persist) {
+            persistentStorageGranted = await navigator.storage.persist();
+          }
+        } catch {
+          persistentStorageGranted = null;
         }
-      } catch {
-        persistentStorageGranted = null;
       }
 
       return {
-        repos,
-        blobStore,
+        repos: storage.repos,
+        blobStore: storage.blobStore,
         mediaService,
         locationProvider,
         useCases,
         backupService,
         backupExportAdapter,
         isNativePlatform,
+        storageEngine: storage.engine,
+        migratedFromDexie: storage.migratedFromDexie,
+        ...(storage.migrationError !== undefined
+          ? { storageMigrationError: storage.migrationError }
+          : {}),
         persistentStorageGranted
       };
     })();

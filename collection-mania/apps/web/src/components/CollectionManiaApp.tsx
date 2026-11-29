@@ -47,6 +47,15 @@ export function CollectionManiaApp() {
         const settings = await runtime.repos.settings.get();
         if (active) {
           setLocale(settings.uiLocale);
+          if (runtime.storageMigrationError) {
+            showToast({
+              kind: "error",
+              text: createTranslator(settings.uiLocale)(
+                "settings.storageMigrationFailed",
+                { detail: runtime.storageMigrationError }
+              )
+            });
+          }
         }
       } catch (error) {
         if (active) {

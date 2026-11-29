@@ -92,7 +92,7 @@ Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並�
 
 ## Phase 3 後續（縮圖 → 備份提醒 → Capacitor）
 
-合併匯入已在 `main`（`19b319e`）。原圖＋縮圖、`.collectbox`、備份提醒、列表縮圖、PWA＋Capacitor 殼、Node SQLite Adapter 已實作，**不要破壞 Phase 1／2／合併規則，也不要 bump `schemaVersion`。Web／Capacitor 執行期仍用 Dexie。**
+合併匯入已在 `main`（`19b319e`）。原圖＋縮圖、`.collectbox`、備份提醒、列表縮圖、PWA＋Capacitor 殼、Node SQLite Adapter、Capacitor native SQLite 已實作，**不要破壞 Phase 1／2／合併規則，也不要 bump `schemaVersion`。Web／PWA 仍用 Dexie；Capacitor iOS／Android 用 SQLite。**
 
 已完成（維持這些約束）：
 
@@ -110,7 +110,7 @@ Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並�
 - 詳情相簿與 `.collectbox` 匯出仍用原圖
 - 沒有 `coverMediaId` 的清單卡維持純文字；不要自動寫封面
 - 縮圖載不到就空白，禁止列表改呼叫 `getPhotoBlob`
-- Phase 3 App／PWA 仍用 Dexie + IndexedDB（Capacitor WebView 內）；跨平台契約是 Domain + `.collectbox`
+- Web／PWA 仍用 Dexie + IndexedDB；Capacitor native 用 SQLite + `CapacitorFilesystemBlobStore`；跨平台契約是 Domain + `.collectbox`
 - PWA：`manifest.webmanifest`、靜態殼 Service Worker（HTML network-first）；禁止 SW cache IndexedDB／照片／`.collectbox`；native 不註冊 SW
 - `apps/mobile` Capacitor 包 `apps/web/out`；`pnpm cap:sync`；Android／iOS 專案已產生；Windows 上不要求 `xcodebuild`
 - 備份匯出：Web `<a download>`；native Filesystem + Share。`packages/backup`／`packages/core` 零 Capacitor import
@@ -122,13 +122,17 @@ Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並�
 - `SqliteRepositories`（`@collection-mania/database/sqlite`）對齊 `DATABASE_SCHEMA.md` §3；Node 測用 **better-sqlite3**
 - **禁止** sql.js／SQLite WASM／OPFS；`schemaVersion` 維持 1
 - Domain 進出；SQLite 布林 0/1、JSON 字串；拒收 `status="visited"`、Place 半徑、絕對路徑 `storageKey`
-- `FileBlobStore`（`@collection-mania/media/file-blob-store`）相對鍵；Web／Capacitor 執行期仍 Dexie
+- `FileBlobStore`（`@collection-mania/media/file-blob-store`）相對鍵；僅 Node／Vitest，禁止進 WebView
 - Dexie ↔ SQLite 雙向 `.collectbox` 還原（含照片／縮圖）
+- `SqliteConnection` 平台無關；Node = `BetterSqlite3Connection`；native = `CapacitorSqliteConnection`（全倉僅該檔 import `@capacitor-community/sqlite`）
+- `CapacitorFilesystemBlobStore`（`@collection-mania/media/capacitor-blob-store`）走 `storageKeySchema` + `Directory.Data`；禁止絕對路徑
+- Web／PWA：`isCapacitorNativePlatform() === false` → Dexie + IndexedDbBlobStore，不呼叫 SQLite、不做遷移
+- Capacitor native：SQLite 為空且 Dexie 已有 collection／entry／media 時，用既有 `.collectbox` export → replace 遷移；成功才切 SQLite；任何失敗維持 Dexie、不清空、顯示錯誤 toast
+- `schemaVersion` 維持 1；禁止 sql.js／SQLite WASM；`better-sqlite3`／`node:fs` 不得進 `apps/web/out`
 
-還剩（之後有 Mac／真機再做）：
+還剩：App Store／Play 上架與真機 E2E。不要把 Web 改成 SQLite。
 
-- 把 Capacitor App 接到 SQLite（例如 `@capacitor-community/sqlite`），不要改 Web Dexie
-- App Store／Play 上架與真機 E2E
+本層不要做：App Store／Play 上架、真機 E2E、分享後端、成就、把 Web 改成 SQLite、Phase 4
 
 不要做：分享後端、成就、SQLite WASM、多裝置同步、改產品定義、衝突持久化新表、自動設 collection cover、時間軸／地圖縮圖
 

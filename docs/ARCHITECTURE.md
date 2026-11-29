@@ -19,8 +19,8 @@ Domain（型別、Zod、isVisited、completion、半徑解析）
         ▼
 Repository 介面（平台無關）
         │
-        ├── DexieRepository          (Web)
-        └── SqliteRepository         (原生 SQLite；Phase 3 Capacitor 先用 WebView+Dexie，Adapter 後做)
+        ├── DexieRepository          (Web／PWA)
+        └── SqliteRepository         (iOS／Android：Capacitor SQLite；Node／Vitest：better-sqlite3)
         │
         ▼
 BlobStore（storageKey → 檔案／Blob）
@@ -134,7 +134,7 @@ interface Repositories {
 - 暫定最長邊 400、JPEG 0.7
 - `.collectbox` 可選 `media/thumbnails/`；`includesThumbnails` 僅在 zip 實際含縮圖時為 true
 - 列表／卡片應走 `getThumbnailBlob`；詳情相簿與匯出仍走原圖
-- Phase 3 Capacitor／PWA：WebView 內仍用 Dexie + IndexedDB；跨平台靠 `.collectbox`，本層不做 SqliteRepository
+- Phase 3 Capacitor／PWA：Web／PWA 仍用 Dexie + IndexedDB；Capacitor native 用 SQLite + `CapacitorFilesystemBlobStore`；跨平台靠 `.collectbox`，禁止 sql.js／SQLite WASM
 
 ---
 
@@ -239,6 +239,7 @@ Phase 1／2 已在 `main`。Phase 3 從這裡接：
 8. 列表／卡片改用 `getThumbnailBlob`（詳情與匯出仍用原圖）— 已完成  
 9. PWA + Capacitor 殼（WebView 仍 Dexie）+ `.collectbox` 跨平台互還原測試 — 已完成  
 10. 原生 SQLite Adapter（Node `better-sqlite3` 測契約；Web／Capacitor 暫仍 Dexie）— 已完成  
-11. 之後才 Capacitor Community SQLite 接到 App、上架與真機 E2E  
+11. Capacitor native 接到 SQLite（Web 仍 Dexie；`SqliteConnection` + `@capacitor-community/sqlite` + Filesystem BlobStore；既有 Dexie 以 `.collectbox` 安全遷移）— 已完成  
+12. 之後才上架與真機 E2E  
 
 每一層完成後交 Cursor 對規格做 review，通過再進下一層。

@@ -13,6 +13,10 @@
     "./file-blob-store": {
       "types": "./dist/file-blob-store.d.ts",
       "import": "./dist/file-blob-store.js"
+    },
+    "./capacitor-blob-store": {
+      "types": "./dist/capacitor-blob-store.d.ts",
+      "import": "./dist/capacitor-blob-store.js"
     }
   },
   "scripts": {
@@ -21,6 +25,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@capacitor/filesystem": "^7.1.0",
     "@collection-mania/core": "workspace:*",
     "@collection-mania/database": "workspace:*"
   },

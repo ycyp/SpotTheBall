@@ -13,6 +13,10 @@
     "./sqlite": {
       "types": "./dist/sqlite/index.d.ts",
       "import": "./dist/sqlite/index.js"
+    },
+    "./capacitor-sqlite": {
+      "types": "./dist/capacitor-sqlite/index.d.ts",
+      "import": "./dist/capacitor-sqlite/index.js"
     }
   },
   "scripts": {
@@ -21,6 +25,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@capacitor-community/sqlite": "^7.0.0",
     "@collection-mania/core": "workspace:*",
     "better-sqlite3": "^12.6.2",
     "dexie": "^4.0.11"

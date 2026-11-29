@@ -28,6 +28,9 @@ export function SettingsView() {
   const [persistentGranted, setPersistentGranted] = useState<boolean | null>(
     null
   );
+  const [storageEngine, setStorageEngine] = useState<"dexie" | "sqlite">(
+    "dexie"
+  );
   const [busy, setBusy] = useState(false);
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
@@ -46,6 +49,7 @@ export function SettingsView() {
         setAccuracyInput(String(s.defaultAccuracyMeters));
         setTemplates(list);
         setPersistentGranted(runtime.persistentStorageGranted);
+        setStorageEngine(runtime.storageEngine);
       }
     })();
     return () => {
@@ -242,9 +246,14 @@ export function SettingsView() {
           data-testid="settings-storage-engine"
           className="mt-2 text-sm text-slate-700"
         >
-          {tr("settings.storageEngine", {
-            version: settings?.schemaVersion ?? 1
-          })}
+          {tr(
+            storageEngine === "sqlite"
+              ? "settings.storageEngineSqlite"
+              : "settings.storageEngine",
+            {
+              version: settings?.schemaVersion ?? 1
+            }
+          )}
         </p>
         <p
           data-testid="settings-last-backup-at"
