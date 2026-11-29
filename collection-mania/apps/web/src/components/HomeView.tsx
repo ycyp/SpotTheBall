@@ -19,6 +19,7 @@ import {
 } from "@/lib/runtime";
 import { useUiStore } from "@/lib/ui-store";
 import { BackupReminderBanner } from "./BackupReminderBanner";
+import { ThumbnailImg } from "./ThumbnailImg";
 
 type CompletionPreset = "both" | "visited" | "collected";
 
@@ -285,6 +286,14 @@ export function HomeView() {
                 className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-indigo-300"
               >
                 <div>
+                  {collection.coverMediaId ? (
+                    <ThumbnailImg
+                      mediaId={collection.coverMediaId}
+                      alt={collection.name}
+                      testId={`collection-thumb-${collection.id}`}
+                      className="mb-3 h-36 w-full rounded-xl border border-slate-200 object-cover"
+                    />
+                  ) : null}
                   <div className="flex items-start justify-between gap-2">
                     <button
                       type="button"

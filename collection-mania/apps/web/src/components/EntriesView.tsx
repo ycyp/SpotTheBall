@@ -15,6 +15,7 @@ import type {
 import { getClientRuntime } from "@/lib/runtime";
 import { useUiStore, type VisitedFilter } from "@/lib/ui-store";
 import { StatusBadges } from "./StatusBadges";
+import { ThumbnailImg } from "./ThumbnailImg";
 
 export function EntriesView() {
   const locale = useUiStore((s) => s.locale);
@@ -300,17 +301,27 @@ export function EntriesView() {
                 onClick={() => openEntry(collectionId, item.entry.id)}
                 className="flex w-full flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-indigo-300 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-slate-900">
-                    {displayTitle}
-                  </div>
-                  {item.entry.description ? (
-                    <div className="mt-0.5 truncate text-xs text-slate-500">
-                      {item.entry.description}
-                    </div>
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  {item.previewMediaId ? (
+                    <ThumbnailImg
+                      mediaId={item.previewMediaId}
+                      alt={displayTitle}
+                      testId={`entry-thumb-${item.entry.id}`}
+                      className="h-14 w-14 shrink-0 rounded-xl border border-slate-200 object-cover"
+                    />
                   ) : null}
-                  <div className="mt-1 text-xs text-slate-400">
-                    半徑 {item.effectiveCheckinRadiusMeters}m
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-slate-900">
+                      {displayTitle}
+                    </div>
+                    {item.entry.description ? (
+                      <div className="mt-0.5 truncate text-xs text-slate-500">
+                        {item.entry.description}
+                      </div>
+                    ) : null}
+                    <div className="mt-1 text-xs text-slate-400">
+                      半徑 {item.effectiveCheckinRadiusMeters}m
+                    </div>
                   </div>
                 </div>
                 <StatusBadges display={item.display} locale={locale} />

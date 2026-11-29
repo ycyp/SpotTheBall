@@ -133,7 +133,8 @@ interface Repositories {
 - 原圖是權威；`media.sha256` 只對原圖；縮圖可重建
 - 暫定最長邊 400、JPEG 0.7
 - `.collectbox` 可選 `media/thumbnails/`；`includesThumbnails` 僅在 zip 實際含縮圖時為 true
-- 列表改用縮圖、Capacitor 跨平台互還原尚未做
+- 列表／卡片應走 `getThumbnailBlob`；詳情相簿與匯出仍走原圖
+- Capacitor 跨平台互還原尚未做
 
 ---
 
@@ -235,6 +236,7 @@ Phase 1／2 已在 `main`。Phase 3 從這裡接：
 5. `packages/media` 縮圖（相對鍵、可重建、不 bump schema）— 已完成  
 6. `.collectbox` 可選匯出／匯入 `media/thumbnails/` — 已完成  
 7. 備份提醒：`shouldRemindBackup`（有 Entry／照片且 `lastBackupAt` 空或超過 7 天）；首頁／設定橫幅 — 已完成  
-8. 之後才列表改用縮圖、Capacitor／跨平台互還原  
+8. 列表／卡片改用 `getThumbnailBlob`（詳情與匯出仍用原圖）— 已完成  
+9. 之後才 Capacitor／跨平台互還原  
 
 每一層完成後交 Cursor 對規格做 review，通過再進下一層。

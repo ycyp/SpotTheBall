@@ -92,7 +92,7 @@ Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並�
 
 ## Phase 3 後續（縮圖 → 備份提醒 → Capacitor）
 
-合併匯入已在 `main`（`19b319e`）。原圖＋縮圖、`.collectbox` 的 `media/thumbnails/`、備份提醒已實作，**不要破壞 Phase 1／2／合併規則，也不要 bump `schemaVersion`**。
+合併匯入已在 `main`（`19b319e`）。原圖＋縮圖、`.collectbox` 的 `media/thumbnails/`、備份提醒、列表縮圖 UI 已實作，**不要破壞 Phase 1／2／合併規則，也不要 bump `schemaVersion`**。
 
 已完成（維持這些約束）：
 
@@ -106,13 +106,16 @@ Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並�
 - 備份提醒：`shouldRemindBackup`（有 Entry／照片且 `lastBackupAt` 空或超過 7 天）；無資料不提醒
 - 匯出成功寫 `lastBackupAt` 後提醒消失；「稍後再說」僅本次工作階段，重整後若仍符合條件再出現
 - 不 bump schema、不加「永遠不再提醒」旗標表
+- 列表／卡片走 `getThumbnailBlob`；`listEntriesWithDisplay.previewMediaId` 優先 `isCover`，否則最小 `sortOrder`
+- 詳情相簿與 `.collectbox` 匯出仍用原圖
+- 沒有 `coverMediaId` 的清單卡維持純文字；不要自動寫封面
+- 縮圖載不到就空白，禁止列表改呼叫 `getPhotoBlob`
 
-還剩（先做列表縮圖，Capacitor 更後面）：
+還剩：
 
-- 列表／卡片改用 `getThumbnailBlob`，原圖仍用於詳情與匯出
-- Capacitor／iOS／Android／跨平台互還原
+- Capacitor／iOS／Android／PWA 跨平台互還原
 
-不要做：分享後端、成就、SQLite WASM、多裝置同步、改產品定義、衝突持久化新表
+不要做：分享後端、成就、SQLite WASM、多裝置同步、改產品定義、衝突持久化新表、自動設 collection cover、時間軸／地圖縮圖
 
 Phase 3 仍禁止：`status="visited"`、Visit 蓋掉 collected／excluded、半徑只放 Place、分享後端、成就、SQLite WASM、多裝置同步、改產品定義。
 

@@ -5,7 +5,12 @@ import {
   type UUID,
   type VisitMedia
 } from "@collection-mania/core";
-import type { DeleteMediaResult, SavePhotoInput } from "@collection-mania/media";
+import type {
+  DeleteMediaResult,
+  PhotoCompressionOptions,
+  SavePhotoInput,
+  ThumbnailBlobResult
+} from "@collection-mania/media";
 import type {
   AttachEntryPhotoOptions,
   AttachEntryPhotoResult,
@@ -251,6 +256,13 @@ export function createMediaUseCases(deps: UseCasesDeps): MediaUseCases {
       mediaId: UUID
     ): Promise<{ media: Media; blob: Blob } | undefined> {
       return mediaService.getPhotoBlob(mediaId);
+    },
+
+    async getThumbnailBlob(
+      mediaIdOrStorageKey: string,
+      options?: Partial<PhotoCompressionOptions>
+    ): Promise<ThumbnailBlobResult | undefined> {
+      return mediaService.getThumbnailBlob(mediaIdOrStorageKey, options);
     }
   };
 }

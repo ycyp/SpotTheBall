@@ -4,6 +4,7 @@ import {
   projectEntryDisplay,
   resolveRadius,
   type CollectionEntry,
+  type EntryMedia,
   type EntryStatus,
   type ISODateTime,
   type UUID
@@ -33,6 +34,15 @@ const TEMPLATE_TRACKED_FIELDS = [
   "checkinRadiusMeters",
   "attributes"
 ] as const;
+
+function selectPreviewMediaId(links: readonly EntryMedia[]): UUID | undefined {
+  if (links.length === 0) {
+    return undefined;
+  }
+  const sorted = [...links].sort((a, b) => a.sortOrder - b.sortOrder);
+  const cover = sorted.find((link) => link.isCover === true);
+  return (cover ?? sorted[0])?.mediaId;
+}
 
 export function createEntryUseCases(deps: UseCasesDeps): EntryUseCases {
   const { repos, mediaService } = deps;
@@ -165,10 +175,14 @@ export function createEntryUseCases(deps: UseCasesDeps): EntryUseCases {
           }
         }
 
+        const entryMediaLinks = await repos.entryMedia.listByEntry(entry.id);
+        const previewMediaId = selectPreviewMediaId(entryMediaLinks);
+
         items.push({
           entry,
           display,
-          effectiveCheckinRadiusMeters: resolveRadius(entry, settings)
+          effectiveCheckinRadiusMeters: resolveRadius(entry, settings),
+          ...(previewMediaId !== undefined ? { previewMediaId } : {})
         });
       }
 

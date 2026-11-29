@@ -25,7 +25,9 @@ import type {
 import type {
   DeleteMediaResult,
   MediaService,
-  SavePhotoInput
+  PhotoCompressionOptions,
+  SavePhotoInput,
+  ThumbnailBlobResult
 } from "@collection-mania/media";
 
 export interface UseCasesDeps {
@@ -139,6 +141,12 @@ export interface EntryListItem {
   entry: CollectionEntry;
   display: EntryDisplayProjection;
   effectiveCheckinRadiusMeters: number;
+  /**
+   * Preview photo mediaId derived from active `entry_media` links:
+   * prefers `isCover === true`, otherwise lowest `sortOrder`.
+   * Omitted when the entry has no active photo links.
+   */
+  previewMediaId?: UUID;
 }
 
 export interface EntryMediaItem {
@@ -372,6 +380,10 @@ export interface MediaUseCases {
   getPhotoBlob(
     mediaId: UUID
   ): Promise<{ media: Media; blob: Blob } | undefined>;
+  getThumbnailBlob(
+    mediaIdOrStorageKey: string,
+    options?: Partial<PhotoCompressionOptions>
+  ): Promise<ThumbnailBlobResult | undefined>;
 }
 
 export interface UseCases {
