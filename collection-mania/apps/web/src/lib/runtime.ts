@@ -10,7 +10,6 @@ import {
   createDexieRepositories,
   type Repositories
 } from "@collection-mania/database";
-import { createCapacitorSqliteRepositories } from "@collection-mania/database/capacitor-sqlite";
 import type { MessageKey } from "@collection-mania/i18n";
 import {
   CapacitorGeolocationProvider,
@@ -24,7 +23,6 @@ import {
   type BlobStore,
   type MediaService
 } from "@collection-mania/media";
-import { CapacitorFilesystemBlobStore } from "@collection-mania/media/capacitor-blob-store";
 import { createUseCases, type UseCases } from "@collection-mania/usecases";
 import {
   createBackupFileExportAdapter,
@@ -78,10 +76,21 @@ export function getClientRuntime(): Promise<ClientRuntime> {
           repos: createDexieRepositories(),
           blobStore: new IndexedDbBlobStore()
         }),
-        createSqlite: () => ({
-          repos: createCapacitorSqliteRepositories(),
-          blobStore: new CapacitorFilesystemBlobStore()
-        })
+        // Dynamically imported ONLY when running inside Capacitor native WebView so
+        // Web/PWA first-load never pulls CapacitorSQLiteWeb / initWebStore stubs.
+        createSqlite: async () => {
+          const [
+            { createCapacitorSqliteRepositories },
+            { CapacitorFilesystemBlobStore }
+          ] = await Promise.all([
+            import("@collection-mania/database/capacitor-sqlite"),
+            import("@collection-mania/media/capacitor-blob-store")
+          ]);
+          return {
+            repos: createCapacitorSqliteRepositories(),
+            blobStore: new CapacitorFilesystemBlobStore()
+          };
+        }
       });
 
       const mediaService = createMediaService({

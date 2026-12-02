@@ -6,6 +6,19 @@ const config: CapacitorConfig = {
   webDir: "../web/out",
   server: {
     androidScheme: "https"
+  },
+  plugins: {
+    CapacitorSQLite: {
+      iosDatabaseLocation: "Library/CapacitorDatabase",
+      iosIsEncryption: false,
+      iosBiometric: {
+        biometricAuth: false
+      },
+      androidIsEncryption: false,
+      androidBiometric: {
+        biometricAuth: false
+      }
+    }
   }
 };
 

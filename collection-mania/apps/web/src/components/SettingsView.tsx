@@ -310,6 +310,21 @@ export function SettingsView() {
         </div>
       </section>
 
+      {/* Privacy & Local-First Principles */}
+      <section
+        data-testid="settings-privacy-section"
+        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+      >
+        <h2 className="text-base font-bold text-slate-900">
+          {tr("settings.privacySection")}
+        </h2>
+        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-xs leading-relaxed text-slate-600">
+          <li>{tr("settings.privacyLocalOnly")}</li>
+          <li>{tr("settings.privacyGpsHonest")}</li>
+          <li>{tr("settings.privacyBackupOnly")}</li>
+        </ul>
+      </section>
+
       {/* About & Template Provenance */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-base font-bold text-slate-900">

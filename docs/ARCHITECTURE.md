@@ -240,6 +240,6 @@ Phase 1／2 已在 `main`。Phase 3 從這裡接：
 9. PWA + Capacitor 殼（WebView 仍 Dexie）+ `.collectbox` 跨平台互還原測試 — 已完成  
 10. 原生 SQLite Adapter（Node `better-sqlite3` 測契約；Web／Capacitor 暫仍 Dexie）— 已完成  
 11. Capacitor native 接到 SQLite（Web 仍 Dexie；`SqliteConnection` + `@capacitor-community/sqlite` + Filesystem BlobStore；既有 Dexie 以 `.collectbox` 安全遷移）— 已完成  
-12. 之後才上架與真機 E2E  
+12. 上架準備（dynamic import、allowBackup=false、隱私字串、App 圖示、release 文件）；真正提交商店與真機 E2E 留給使用者 — 已完成  
 
 每一層完成後交 Cursor 對規格做 review，通過再進下一層。

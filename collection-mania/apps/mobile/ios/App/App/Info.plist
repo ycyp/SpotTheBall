@@ -45,6 +45,10 @@
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>用於計算與收藏地點的距離並建立 GPS 到訪紀錄（若拒絕仍可手動補登）。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>用於從相簿挑選照片附加至收藏項目與到訪紀錄（照片僅保存於本機裝置）。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>用於在您主動選擇時將收藏照片儲存至相簿。</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 </dict>

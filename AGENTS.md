@@ -130,9 +130,13 @@ Phase 2 已通過並在 `main`（`6ede213`）。合併匯入四層已通過並�
 - Capacitor native：SQLite 為空且 Dexie 已有 collection／entry／media 時，用既有 `.collectbox` export → replace 遷移；成功才切 SQLite；任何失敗維持 Dexie、不清空、顯示錯誤 toast
 - `schemaVersion` 維持 1；禁止 sql.js／SQLite WASM；`better-sqlite3`／`node:fs` 不得進 `apps/web/out`
 
-還剩：App Store／Play 上架與真機 E2E。不要把 Web 改成 SQLite。
+已完成（維持這些約束）：Capacitor native SQLite 接軌與 Dexie→SQLite 安全遷移（`efc00ce`）。
 
-本層不要做：App Store／Play 上架、真機 E2E、分享後端、成就、把 Web 改成 SQLite、Phase 4
+已完成（維持這些約束）：上架準備（dynamic import、`allowBackup=false`、隱私字串、CM 圖示、`docs/STORE_RELEASE.md`、version `0.1.0`）。Web first-load 不含 `initWebStore`／`better-sqlite3`／`node:fs`。
+
+還剩：使用者自行安裝 JDK／Android SDK 後組 APK、真機驗收、App Store／Play 提交。不要把 Web 改成 SQLite，不要做 Phase 4。
+
+本層不要做：App Store／Play 真正提交、真機 E2E、分享後端、成就、把 Web 改成 SQLite、Phase 4、Firebase／`google-services.json`
 
 不要做：分享後端、成就、SQLite WASM、多裝置同步、改產品定義、衝突持久化新表、自動設 collection cover、時間軸／地圖縮圖
 
