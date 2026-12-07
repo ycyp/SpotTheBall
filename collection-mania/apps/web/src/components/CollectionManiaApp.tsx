@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createTranslator } from "@collection-mania/i18n";
 import { isCapacitorNativePlatform } from "@/lib/backup-export-adapter";
+import { offlineReadyMessageKey } from "@/lib/offline-ready-label";
+import type { RuntimeStorageEngine } from "@/lib/native-storage-bootstrap";
 import { getClientRuntime } from "@/lib/runtime";
 import { useUiStore } from "@/lib/ui-store";
 import { EntriesView } from "./EntriesView";
@@ -25,6 +27,8 @@ export function CollectionManiaApp() {
   const showToast = useUiStore((s) => s.showToast);
 
   const tr = createTranslator(locale);
+  const [storageEngine, setStorageEngine] =
+    useState<RuntimeStorageEngine>("dexie");
 
   useEffect(() => {
     if (
@@ -47,6 +51,7 @@ export function CollectionManiaApp() {
         const settings = await runtime.repos.settings.get();
         if (active) {
           setLocale(settings.uiLocale);
+          setStorageEngine(runtime.storageEngine);
           if (runtime.storageMigrationError) {
             showToast({
               kind: "error",
@@ -95,7 +100,7 @@ export function CollectionManiaApp() {
                 {tr("app.name")}
               </div>
               <div className="text-[11px] text-slate-500">
-                {tr("common.offlineReady")}
+                {tr(offlineReadyMessageKey(storageEngine))}
               </div>
             </div>
           </button>

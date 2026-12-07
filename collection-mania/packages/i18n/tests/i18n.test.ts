@@ -17,6 +17,12 @@ describe("@collection-mania/i18n (Spec v1.2 §6.4)", () => {
     expect(
       t("zh-Hant", "home.progressDetail", { completed: 2, eligible: 5 })
     ).toBe("已完成 2 / 5 項");
+    expect(t("zh-Hant", "common.offlineReady")).toBe(
+      "完全離線可用（本機 Dexie）"
+    );
+    expect(t("zh-Hant", "common.offlineReadySqlite")).toBe(
+      "完全離線可用（原生 SQLite）"
+    );
   });
 
   it("supports ja and en overrides while falling back to zh-Hant for untranslated keys", () => {
