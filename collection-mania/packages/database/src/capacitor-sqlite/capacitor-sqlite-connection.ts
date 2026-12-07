@@ -14,10 +14,6 @@ export const CAPACITOR_SQLITE_DB_NAME = "collectbox";
  * required by `CapacitorSqliteConnection` (allows clean mocking in Vitest).
  */
 export interface CapacitorSqlitePluginLike {
-  isConnection?(options: {
-    database?: string;
-    readonly?: boolean;
-  }): Promise<{ result?: boolean }>;
   isDBOpen?(options: {
     database?: string;
     readonly?: boolean;
@@ -75,6 +71,16 @@ export interface CapacitorSqliteRepositoriesOptions {
   plugin?: CapacitorSqlitePluginLike;
 }
 
+function isConnectionAlreadyExistsError(error: unknown): boolean {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" && /already exists/i.test(message);
+}
+
 /**
  * Native iOS / Android `SqliteConnection` driver backed by `@capacitor-community/sqlite`.
  *
@@ -96,15 +102,11 @@ export class CapacitorSqliteConnection implements SqliteConnection {
       return;
     }
 
-    const connStatus =
-      typeof this.plugin.isConnection === "function"
-        ? await this.plugin.isConnection({
-            database: this.databaseName,
-            readonly: false
-          })
-        : { result: false };
-
-    if (!connStatus.result) {
+    // NOTE: `isConnection()` is NOT a native plugin method. It only exists on the
+    // JS-side `SQLiteConnection` wrapper, so calling it on the raw `CapacitorSQLite`
+    // proxy throws "'CapacitorSQLite.isConnection()' is not implemented on android".
+    // Create the connection directly and tolerate "already exists" instead.
+    try {
       await this.plugin.createConnection({
         database: this.databaseName,
         version: SCHEMA_VERSION,
@@ -112,6 +114,10 @@ export class CapacitorSqliteConnection implements SqliteConnection {
         mode: "no-encryption",
         readonly: false
       });
+    } catch (error) {
+      if (!isConnectionAlreadyExistsError(error)) {
+        throw error;
+      }
     }
 
     const openStatus =

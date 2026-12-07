@@ -27,9 +27,12 @@ function createMockCapacitorSqlitePlugin() {
   let opened = false;
 
   const plugin: CapacitorSqlitePluginLike = {
-    isConnection: vi.fn(async () => ({ result: connected })),
     isDBOpen: vi.fn(async () => ({ result: opened })),
-    createConnection: vi.fn(async () => {
+    createConnection: vi.fn(async ({ database }) => {
+      // Mirrors the native plugin: a second createConnection for the same DB throws.
+      if (connected) {
+        throw new Error(`CreateConnection: Connection ${database} already exists`);
+      }
       memDb = new Database(":memory:");
       connected = true;
     }),
@@ -191,5 +194,41 @@ describe("CapacitorSqliteConnection + SqliteRepositories (mocked @capacitor-comm
     } finally {
       await repos.close();
     }
+  });
+
+  it("never calls isConnection (not a native method) and tolerates an already-existing native connection", async () => {
+    const { plugin } = createMockCapacitorSqlitePlugin();
+    // Capacitor's plugin proxy exposes every property as a function; on Android the
+    // native side throws for methods it does not implement, such as isConnection.
+    const proxyLike = {
+      ...plugin,
+      isConnection: vi.fn(async () => {
+        throw new Error("'CapacitorSQLite.isConnection()' is not implemented on android");
+      })
+    } as CapacitorSqlitePluginLike;
+
+    // Connection left over from a previous session in the native layer.
+    await plugin.createConnection({ database: CAPACITOR_SQLITE_DB_NAME });
+
+    const repos = createCapacitorSqliteRepositories({ plugin: proxyLike });
+    try {
+      await repos.initialize();
+      expect(await repos.getSchemaVersion()).toBe(SCHEMA_VERSION);
+      expect(
+        (proxyLike as unknown as { isConnection: ReturnType<typeof vi.fn> })
+          .isConnection
+      ).not.toHaveBeenCalled();
+    } finally {
+      await repos.close();
+    }
+  });
+
+  it("rethrows createConnection errors that are not 'already exists'", async () => {
+    const { plugin } = createMockCapacitorSqlitePlugin();
+    plugin.createConnection = vi.fn(async () => {
+      throw new Error("CreateConnection: disk I/O error");
+    });
+    const repos = createCapacitorSqliteRepositories({ plugin });
+    await expect(repos.initialize()).rejects.toThrow("disk I/O error");
   });
 });
