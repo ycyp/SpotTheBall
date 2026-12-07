@@ -16,6 +16,7 @@ export const zhHantMessages = {
   "common.loading": "載入中…",
   "common.privateBadge": "私人",
   "common.offlineReady": "完全離線可用（本機 Dexie）",
+  "common.offlineReadySqlite": "完全離線可用（原生 SQLite）",
 
   // Status & Badges (Spec v1.2 §4)
   "status.not_visited": "尚未完成",
