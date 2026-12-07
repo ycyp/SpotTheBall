@@ -49,14 +49,15 @@ pnpm run cap:sync     # 1) next build 靜態輸出 apps/web/out  2) cap sync 同
 ## 4. Android Debug APK 組建（Windows）
 
 ### 環境需求
-- **JDK 17**（建議 Temurin / Android Studio 內建 JBR，設定 `JAVA_HOME`）
+- **JDK 21**（建議 Temurin / Android Studio 內建 JBR，設定 `JAVA_HOME`）
 - **Android SDK**（透過 Android Studio 或 Android Command-Line Tools 安裝對應 `compileSdk` 與 Build-Tools，設定 `ANDROID_HOME` 或於 `apps/mobile/android/local.properties` 指定 `sdk.dir`）
 
 ### 組建步驟（PowerShell）
 
 ```powershell
 cd D:\code\SpotTheBall\collection-mania
-pnpm run cap:sync
+pnpm run build        # 編譯所有 packages/*
+pnpm run cap:sync     # 1) next build 靜態輸出 apps/web/out  2) cap sync 同步至 android 與 ios
 cd apps\mobile\android
 .\gradlew.bat assembleDebug
 ```
