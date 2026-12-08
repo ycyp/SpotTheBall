@@ -153,8 +153,9 @@ describe("CollectionUseCases & setCollectionCover", () => {
         now: UPDATED_NOW
       });
 
-      // Precondition: all three fields must hold values before the null patch,
-      // otherwise the "cleared" assertions below would pass vacuously.
+      // Precondition: description, categoryId and coverMediaId must hold values,
+      // and completionStatuses its original value, before the patch; otherwise
+      // the "cleared" / "overridden" assertions below would pass vacuously.
       const beforeClear = await env.useCases.collections.getCollection(created.id);
       expect(beforeClear?.description).toBe("初始說明");
       expect(beforeClear?.categoryId).toBe(CATEGORY_ID);
