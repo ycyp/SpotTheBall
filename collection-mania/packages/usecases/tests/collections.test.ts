@@ -153,6 +153,14 @@ describe("CollectionUseCases & setCollectionCover", () => {
         now: UPDATED_NOW
       });
 
+      // Precondition: all three fields must hold values before the null patch,
+      // otherwise the "cleared" assertions below would pass vacuously.
+      const beforeClear = await env.useCases.collections.getCollection(created.id);
+      expect(beforeClear?.description).toBe("初始說明");
+      expect(beforeClear?.categoryId).toBe(CATEGORY_ID);
+      expect(beforeClear?.coverMediaId).toBe(photo.media.id);
+      expect(beforeClear?.completionStatuses).toEqual(["visited", "collected"]);
+
       const updated = await env.useCases.collections.updateCollection(
         created.id,
         {
