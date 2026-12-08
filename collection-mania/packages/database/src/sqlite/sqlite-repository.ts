@@ -11,6 +11,7 @@ import {
 import { validateDatabaseSnapshot } from "../integrity.js";
 import { runSchemaMigrations, type MigrationRunResult } from "../migrate.js";
 import { createDefaultAppSettings } from "../migrations.js";
+import { sortVisitsByVisitedAtAsc } from "../visit-order.js";
 import type {
   AppSettingsRepository,
   BackupHistoryRepository,
@@ -723,7 +724,7 @@ export class SqliteRepositories implements Repositories {
             `SELECT * FROM visits WHERE entry_id = ?${activeClause(options)} ORDER BY visited_at ASC`
           )
           .all<SqliteVisitRow>([entryId]);
-        return rows.map(fromSqliteVisit);
+        return sortVisitsByVisitedAtAsc(rows.map(fromSqliteVisit));
       },
       listActiveByEntry: async (entryId) => {
         await this.ensureSchema();
@@ -732,7 +733,7 @@ export class SqliteRepositories implements Repositories {
             "SELECT * FROM visits WHERE entry_id = ? AND deleted_at IS NULL ORDER BY visited_at ASC"
           )
           .all<SqliteVisitRow>([entryId]);
-        return rows.map(fromSqliteVisit);
+        return sortVisitsByVisitedAtAsc(rows.map(fromSqliteVisit));
       },
       isEntryVisited: async (entryId) => {
         await this.ensureSchema();
