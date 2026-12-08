@@ -86,7 +86,18 @@ export function createPlaceUseCases(deps: UseCasesDeps): PlaceUseCases {
     },
 
     async deletePlace(id: UUID, deletedAt?: ISODateTime): Promise<boolean> {
-      return repos.places.softDelete(id, deletedAt);
+      return repos.runTransaction(async () => {
+        // A Place can be shared by several CollectionEntries (spec v1.2 §10).
+        // Refuse to soft-delete it while any active entry still points at it,
+        // so entries never end up referencing a deleted Place.
+        const referencing = await repos.entries.listByPlace(id);
+        if (referencing.length > 0) {
+          throw new Error(
+            `Place is still used by ${referencing.length} active entr${referencing.length === 1 ? "y" : "ies"}: ${id}`
+          );
+        }
+        return repos.places.softDelete(id, deletedAt);
+      });
     }
   };
 }

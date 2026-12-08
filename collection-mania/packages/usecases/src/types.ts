@@ -295,6 +295,11 @@ export interface PlaceUseCases {
   getPlace(id: UUID): Promise<Place | undefined>;
   listPlaces(): Promise<Place[]>;
   updatePlace(id: UUID, patch: UpdatePlacePatch): Promise<Place>;
+  /**
+   * Soft-deletes a Place. Throws "Place is still used by N active entr(y|ies)"
+   * while any non-deleted CollectionEntry references it; returns false when the
+   * Place does not exist or is already deleted.
+   */
   deletePlace(id: UUID, deletedAt?: ISODateTime): Promise<boolean>;
 }
 
