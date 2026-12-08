@@ -110,6 +110,7 @@ describe("MediaUseCases visit photos", () => {
       expect(await env.repos.visitMedia.list({ includeDeleted: true })).toEqual(
         []
       );
+      expect(await env.blobStore.listKeys()).toEqual([]);
     } finally {
       await env.cleanup();
     }
@@ -139,6 +140,11 @@ describe("MediaUseCases visit photos", () => {
       expect(await env.repos.visitMedia.list({ includeDeleted: true })).toEqual(
         []
       );
+      // The existing entry photo is untouched and no extra media was written
+      const allMedia = await env.repos.media.list({ includeDeleted: true });
+      expect(allMedia.map((m) => m.id)).toEqual([photo.media.id]);
+      expect(allMedia[0]?.deletedAt).toBeUndefined();
+      expect(await env.blobStore.has(photo.media.storageKey)).toBe(true);
     } finally {
       await env.cleanup();
     }
