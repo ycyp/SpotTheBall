@@ -362,6 +362,40 @@ describe("PlaceUseCases", () => {
     }
   });
 
+  it("returns false for an already deleted place even if an active entry still references it", async () => {
+    const env = await setupUseCasesEnv();
+    try {
+      const place = await env.useCases.places.createPlace({
+        name: "舊資料地點",
+        now: FIXED_NOW
+      });
+      const collection = await env.useCases.collections.createCollection({
+        name: "舊資料清單",
+        collectionType: "custom",
+        visibility: "private",
+        now: FIXED_NOW
+      });
+      await env.useCases.entries.createEntry({
+        collectionId: collection.id,
+        title: "指向已刪地點的項目",
+        placeId: place.id,
+        now: FIXED_NOW
+      });
+      // Simulate legacy data written before the in-use guard existed
+      expect(await env.repos.places.softDelete(place.id, DELETED_AT)).toBe(true);
+
+      expect(
+        await env.useCases.places.deletePlace(place.id, SECOND_DELETED_AT)
+      ).toBe(false);
+      const tombstone = await env.repos.places.getById(place.id, {
+        includeDeleted: true
+      });
+      expect(tombstone?.deletedAt).toBe(DELETED_AT);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   it("returns false when deleting a non-existent place", async () => {
     const env = await setupUseCasesEnv();
     try {
