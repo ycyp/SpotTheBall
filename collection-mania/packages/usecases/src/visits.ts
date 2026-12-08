@@ -277,8 +277,11 @@ export function createVisitUseCases(deps: UseCasesDeps): VisitUseCases {
         });
       }
 
-      return items.sort((a, b) =>
-        b.visit.visitedAt.localeCompare(a.visit.visitedAt)
+      // visitedAt may carry any UTC offset (isoDateTimeSchema allows offsets,
+      // e.g. from a .collectbox made on another device), so compare instants
+      // rather than strings.
+      return items.sort(
+        (a, b) => Date.parse(b.visit.visitedAt) - Date.parse(a.visit.visitedAt)
       );
     }
   };
