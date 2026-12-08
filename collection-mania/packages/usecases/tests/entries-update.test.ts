@@ -39,20 +39,13 @@ describe("EntryUseCases.updateEntry / setEntryStatus", () => {
         now: UPDATED_NOW
       });
 
-      expect(updated).toMatchObject({
-        id: created.id,
-        collectionId: collection.id,
+      expect(updated).toEqual({
+        ...created,
         title: "神宮球場",
-        description: "養樂多主場",
-        status: "planned",
-        attributes: { capacity: 37933 },
-        checkinRadiusMeters: 300,
-        sortOrder: created.sortOrder,
-        isUserModified: false,
-        userModifiedFields: [],
-        createdAt: FIXED_NOW,
         updatedAt: UPDATED_NOW
       });
+      expect(updated.isUserModified).toBe(false);
+      expect(updated.userModifiedFields).toEqual([]);
       expect(updated.userModifiedAt).toBeUndefined();
 
       const detail = await env.useCases.entries.getEntryDetail(created.id);
@@ -75,6 +68,7 @@ describe("EntryUseCases.updateEntry / setEntryStatus", () => {
       const created = await env.useCases.entries.createEntry({
         collectionId: collection.id,
         title: "甲子園",
+        status: "planned",
         description: "高校野球聖地",
         placeId: place.id,
         attributes: { team: "阪神" },
@@ -102,6 +96,9 @@ describe("EntryUseCases.updateEntry / setEntryStatus", () => {
       expect(updated.placeId).toBeUndefined();
       expect(updated.attributes).toBeUndefined();
       expect(updated.checkinRadiusMeters).toBeUndefined();
+      expect(updated.status).toBe("planned");
+      expect(updated.isUserModified).toBe(false);
+      expect(updated.createdAt).toBe(FIXED_NOW);
       expect(updated.updatedAt).toBe(UPDATED_NOW);
 
       const after = await env.useCases.entries.getEntryDetail(created.id);
@@ -157,6 +154,7 @@ describe("EntryUseCases.updateEntry / setEntryStatus", () => {
       });
       expect(third.status).toBe("collected");
       expect(third.sortOrder).toBe(5);
+      expect(third.isUserModified).toBe(true);
       expect(third.userModifiedFields).toEqual(["title", "description"]);
       expect(third.userModifiedAt).toBe(SECOND_UPDATED_NOW);
       expect(third.updatedAt).toBe(THIRD_UPDATED_NOW);
@@ -180,6 +178,10 @@ describe("EntryUseCases.updateEntry / setEntryStatus", () => {
         now: FIXED_NOW
       });
 
+      const before = await env.useCases.entries.getEntryDetail(entry.id);
+      expect(before?.entry.status).toBe("collected");
+      expect(before?.display.badges).toEqual(["collected", "visited"]);
+
       const updated = await env.useCases.entries.setEntryStatus(
         entry.id,
         "planned",
@@ -192,6 +194,7 @@ describe("EntryUseCases.updateEntry / setEntryStatus", () => {
       expect(detail?.entry.status).toBe("planned");
       expect(detail?.visits.map((v) => v.id)).toEqual([visit.id]);
       expect(detail?.display.isVisited).toBe(true);
+      expect(detail?.display.badges).toEqual(["visited"]);
     } finally {
       await env.cleanup();
     }
