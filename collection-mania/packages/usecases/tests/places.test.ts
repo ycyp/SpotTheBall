@@ -302,6 +302,100 @@ describe("PlaceUseCases", () => {
     }
   });
 
+  it("refuses to delete a place still used by an active entry and allows it once the entry is deleted", async () => {
+    const env = await setupUseCasesEnv();
+    try {
+      const place = await env.useCases.places.createPlace({
+        name: "阪神甲子園球場",
+        countryCode: "JP",
+        latitude: 34.7213,
+        longitude: 135.3616,
+        now: FIXED_NOW
+      });
+      const collection = await env.useCases.collections.createCollection({
+        name: "日本職棒球場",
+        collectionType: "curated",
+        visibility: "private",
+        now: FIXED_NOW
+      });
+      const other = await env.useCases.collections.createCollection({
+        name: "高校野球聖地",
+        collectionType: "custom",
+        visibility: "private",
+        now: FIXED_NOW
+      });
+      const entry = await env.useCases.entries.createEntry({
+        collectionId: collection.id,
+        title: "甲子園（職棒）",
+        placeId: place.id,
+        now: FIXED_NOW
+      });
+      const shared = await env.useCases.entries.createEntry({
+        collectionId: other.id,
+        title: "甲子園（高校野球）",
+        placeId: place.id,
+        now: FIXED_NOW
+      });
+
+      await expect(
+        env.useCases.places.deletePlace(place.id, DELETED_AT)
+      ).rejects.toThrow(`Place is still used by 2 active entries: ${place.id}`);
+      expect(await env.useCases.places.getPlace(place.id)).toEqual(place);
+
+      await env.useCases.entries.deleteEntry(entry.id, {
+        deletedAt: DELETED_AT
+      });
+      await expect(
+        env.useCases.places.deletePlace(place.id, DELETED_AT)
+      ).rejects.toThrow(`Place is still used by 1 active entry: ${place.id}`);
+      expect(await env.useCases.places.getPlace(place.id)).toEqual(place);
+
+      await env.useCases.entries.deleteEntry(shared.id, {
+        deletedAt: SECOND_DELETED_AT
+      });
+      expect(
+        await env.useCases.places.deletePlace(place.id, SECOND_DELETED_AT)
+      ).toBe(true);
+      expect(await env.useCases.places.getPlace(place.id)).toBeUndefined();
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  it("returns false for an already deleted place even if an active entry still references it", async () => {
+    const env = await setupUseCasesEnv();
+    try {
+      const place = await env.useCases.places.createPlace({
+        name: "舊資料地點",
+        now: FIXED_NOW
+      });
+      const collection = await env.useCases.collections.createCollection({
+        name: "舊資料清單",
+        collectionType: "custom",
+        visibility: "private",
+        now: FIXED_NOW
+      });
+      await env.useCases.entries.createEntry({
+        collectionId: collection.id,
+        title: "指向已刪地點的項目",
+        placeId: place.id,
+        now: FIXED_NOW
+      });
+      // Simulate legacy data written before the in-use guard existed
+      expect(await env.repos.places.softDelete(place.id, DELETED_AT)).toBe(true);
+
+      expect(
+        await env.useCases.places.deletePlace(place.id, SECOND_DELETED_AT)
+      ).toBe(false);
+      const tombstone = await env.repos.places.getById(place.id, {
+        includeDeleted: true
+      });
+      expect(tombstone?.deletedAt).toBe(DELETED_AT);
+    } finally {
+      await env.cleanup();
+    }
+  });
+
   it("returns false when deleting a non-existent place", async () => {
     const env = await setupUseCasesEnv();
     try {
