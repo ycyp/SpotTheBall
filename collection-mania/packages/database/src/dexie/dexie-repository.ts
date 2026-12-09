@@ -25,6 +25,7 @@ import {
 import { validateDatabaseSnapshot } from "../integrity.js";
 import { runSchemaMigrations, type MigrationRunResult } from "../migrate.js";
 import { createDefaultAppSettings } from "../migrations.js";
+import { sortVisitsByVisitedAtAsc } from "../visit-order.js";
 import type {
   AppSettingsRepository,
   BackupHistoryRepository,
@@ -305,15 +306,19 @@ export class DexieRepositories implements Repositories {
       list: async (options) =>
         filterActive(await this.db.visits.toArray(), options),
       listByEntry: async (entryId, options) =>
-        filterActive(
-          await this.db.visits.where("entryId").equals(entryId).toArray(),
-          options
-        ).sort((a, b) => a.visitedAt.localeCompare(b.visitedAt)),
+        sortVisitsByVisitedAtAsc(
+          filterActive(
+            await this.db.visits.where("entryId").equals(entryId).toArray(),
+            options
+          )
+        ),
       listActiveByEntry: async (entryId) =>
-        filterActive(
-          await this.db.visits.where("entryId").equals(entryId).toArray(),
-          { includeDeleted: false }
-        ).sort((a, b) => a.visitedAt.localeCompare(b.visitedAt)),
+        sortVisitsByVisitedAtAsc(
+          filterActive(
+            await this.db.visits.where("entryId").equals(entryId).toArray(),
+            { includeDeleted: false }
+          )
+        ),
       isEntryVisited: async (entryId) => {
         const visits = await this.db.visits
           .where("entryId")
