@@ -5,6 +5,7 @@ import type { UUID } from "@collection-mania/core";
 import { createTranslator } from "@collection-mania/i18n";
 import type { TimelineVisitItem } from "@collection-mania/usecases";
 import { getClientRuntime } from "@/lib/runtime";
+import { formatVisitedAtWithOffset } from "@/lib/visited-at-label";
 import { useUiStore } from "@/lib/ui-store";
 import { StatusBadges } from "./StatusBadges";
 
@@ -96,8 +97,7 @@ export function TimelineView() {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-semibold text-slate-700">
-                        {item.visit.visitedAt.slice(0, 19).replace("T", " ")}{" "}
-                        UTC
+                        {formatVisitedAtWithOffset(item.visit.visitedAt)}
                       </span>
                       <span
                         data-testid={`timeline-method-${item.visit.id}`}

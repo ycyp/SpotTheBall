@@ -10,6 +10,7 @@ import {
 import { createTranslator } from "@collection-mania/i18n";
 import type { EntryDetail } from "@collection-mania/usecases";
 import { formatGpsCheckinError, getClientRuntime } from "@/lib/runtime";
+import { formatVisitedAtWithOffset } from "@/lib/visited-at-label";
 import { useUiStore } from "@/lib/ui-store";
 import { StatusBadges } from "./StatusBadges";
 
@@ -523,7 +524,7 @@ export function EntryDetailView() {
                 <div className="text-sm">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-slate-900">
-                      {visit.visitedAt.slice(0, 19).replace("T", " ")} UTC
+                      {formatVisitedAtWithOffset(visit.visitedAt)}
                     </span>
                     <span
                       data-testid={`visit-method-${visit.id}`}
